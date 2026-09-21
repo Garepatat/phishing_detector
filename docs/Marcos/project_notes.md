@@ -1,0 +1,1 @@
+Learning rate and gradient descent concepts
