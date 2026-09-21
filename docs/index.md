@@ -1,4 +1,4 @@
-# Learning Group <Group subject>
+# Learning Group <foundations en fundamentals of deep learning>
 
 Here are the [slides](/slides/index.html) for this learning group if you need them.
 
