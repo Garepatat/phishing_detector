@@ -1,0 +1,33 @@
+site_name: HBO-ICT Studio RAAI Learning Group
+site_description:  HBO-ICT Studio RAAI Learning Group
+site_author: HBO-ICT Studio RAAI Learning Group
+copyright: Copyright 2026 Hogeschool van Amsterdam
+
+theme:
+    name: material
+    features:
+        - navigation.sections
+        - content.tabs.link
+
+plugins:
+    - search
+    - mermaid2
+    - awesome-pages
+    - mkdocs-video
+    - section-index
+    - autolinks
+
+markdown_extensions:
+    - attr_list
+    - md_in_html
+    - fenced_code
+    - admonition
+    - pymdownx.highlight:
+          linenums: true
+          use_pygments: true
+    - pymdownx.inlinehilite
+    - pymdownx.snippets
+    - pymdownx.superfences
+    - pymdownx.details
+    - pymdownx.tasklist:
+        custom_checkbox: true

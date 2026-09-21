@@ -1,0 +1,12 @@
+FROM node:20-alpine
+
+WORKDIR /workspace
+
+# Ensure globally installed Node modules can be required by engine.js,
+# even when /workspace is bind-mounted from the host.
+ENV NODE_PATH=/usr/local/lib/node_modules
+
+# Install Marp CLI and Mermaid plugin globally.
+RUN npm install -g @marp-team/marp-cli markdown-it-mermaid
+
+CMD ["marp", "--help"]

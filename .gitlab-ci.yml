@@ -1,0 +1,55 @@
+stages:
+  - build
+  - deploy
+
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+
+build_mkdocs:
+  stage: build
+  tags:
+    - hva
+  image: python:3.11-slim
+  script:
+    - time apt update
+    - time pip install -r requirements.txt
+    - time cd mdocotion && python setup.py install && cd ..
+    - time mkdocs build --site-dir build/mkdocs
+  artifacts:
+    paths:
+      - build/mkdocs
+
+build_marp:
+  stage: build
+  tags:
+    - hva
+  image: node:20-alpine
+  script:
+    - npm install -g @marp-team/marp-cli
+    - npm install markdown-it-mermaid
+    - mkdir -p build/slides
+    - cp -r markdown-presentation/images build/slides/
+    - marp markdown-presentation/demo-slides.md --engine ./engine.js --theme-set markdown-presentation/marp-custom.css --html --output build/slides/index.html
+  artifacts:
+    paths:
+      - build/slides
+
+pages:
+  stage: deploy
+  image: alpine:3.20
+  tags:
+    - hva
+  needs:
+    - job: build_mkdocs
+      artifacts: true
+    - job: build_marp
+      artifacts: true
+  script:
+    - mkdir -p public/slides
+    - cp -r build/mkdocs/. public/
+    - cp -r build/slides/. public/slides/
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

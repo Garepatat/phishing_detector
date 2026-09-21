@@ -1,0 +1,27 @@
+version: "3.9"
+
+services:
+  mkdocs:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: >
+      sh -c "mkdocs serve -a 0.0.0.0:8000"
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONPATH=/workspace
+
+  marp:
+    build:
+      context: .
+      dockerfile: Dockerfile.marp
+    command: >
+      sh -c "mkdir -p public/slides &&
+             marp markdown-presentation/demo-slides.md --engine ./engine.js --theme-set markdown-presentation/marp-custom.css --html --output public/slides/index.html"
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
