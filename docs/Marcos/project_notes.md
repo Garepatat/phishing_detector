@@ -25,3 +25,24 @@ To know the new weights in each iteration we use the following formula:
 This adjustment is made independently on each neuron using backpropagation.
 
 *In this case we will use two weights/neurons to make the visual representation of this process in a 3D graph.
+
+3. PROGRAM BUILD (3D graph)
+
+WEEK 1
+The lifespan of a neural network is basically divided in two parts:
+    1. Training period
+    2. Prediction period
+
+The training period only consists of adjusting the weight on the neurons using a dataset.
+Having the weights adjusted you can use the model to predict other things.
+
+Loss functions:
+    1. Mean squared error
+    2. Binary Cross-Entropy
+    ...
+
+The loss function ("mountains" on the graph) is already known before the training starts, so you can assume that you can spot the optimal values for the weight without the training.
+
+When moving on to a more complex neural network (thousands of neurons/dimensions on the graph) it is almost impossible to find these values.
+
+For this simple visualizer we will use a neural network with two weight, easy to understand, plot and visualize.
