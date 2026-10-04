@@ -46,3 +46,17 @@ The loss function ("mountains" on the graph) is already known before the trainin
 When moving on to a more complex neural network (thousands of neurons/dimensions on the graph) it is almost impossible to find these values.
 
 For this simple visualizer we will use a neural network with two weight, easy to understand, plot and visualize.
+
+WEEK 2
+As we are building a lightweight program, we are going to use the numerical finite difference to calculate the partial derivatives. This is a way to approximate partial derivatives with great precision without having to import big libraries.
+
+$$\frac{\partial L}{\partial w_1} \approx \frac{L(w_1 + \epsilon, w_2) - L(w_1 - \epsilon, w_2)}{2\epsilon}$$
+
+The program works by recording every step along the trace and then printing it over the loss function.
+To update the position each time we will use the following formula:
+$$w_1 \leftarrow w_1 - \alpha \cdot dw_1$$$$w_2 \leftarrow w_2 - \alpha \cdot dw_2$$
+
+We substract the gradient multipllied by the learning rate (step-size) from the current position. By doing this we ensure that the we are trying to go downhill every time (the gradient vector always points uphill).
+The formulas will be embedded in a loop where we will record every step.
+
+Using this implementation the program will always find the local minima (when the gradient is 0 and the formula will always return the current location). But it heavily depends on the hyperparameters' values.
