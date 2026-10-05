@@ -1,6 +1,10 @@
 # Planning: Deep Learning Fundamentals Project
+
+## eind doel
+
+hoe zorg ik dat een model goed blijft presteren op nieuwe data, in plaats van alleen de trainingsdata uit het hoofd te leren.
  
-## Wat we doen
+## Wat ik ga doen
  
 Ik onderzoeken **overfitting en generalisatie** in neural networks: waarom een model soms té goed wordt in het onthouden van trainingsdata, waardoor het slecht presteert op nieuwe data — en hoe je dit oplost.
  
