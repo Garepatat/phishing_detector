@@ -48,7 +48,7 @@ Een werkend Python-programma in VS Code dat:
 
 Feedback Malik:
 
-Goed strak plan.
-Je einddoel is helder
-Wat is je idee van simpel model gebruiken.
-hou potentie voor uitbreiding.
+- Goed strak plan.
+- Je einddoel is helder
+- Wat is je idee van simpel model gebruiken.
+- hou potentie voor uitbreiding.
