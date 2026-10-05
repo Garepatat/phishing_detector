@@ -68,3 +68,11 @@ Voorspelt het "95% kans negatief" voor diezelfde negatieve review → lage loss 
 Dit is hoe het model zichzelf bijstelt om de loss (de fout) steeds kleiner te maken.
 
 Simpele analogie: stel je staat op een berg in de mist en wil naar het laagste punt (= laagste loss). Je voelt onder je voeten in welke richting het omlaag helt, en zet een klein stapje die kant op. Dat herhaal je steeds opnieuw. Gradient descent doet precies dit, maar dan met de gewichten van het model: na elke batch data kijkt het "in welke richting moet ik de gewichten aanpassen om de loss kleiner te maken", en zet een klein stapje die kant op.
+
+---
+
+### feedback die ik heb gekregen
+
+ik heb nog niet zo veel dus ik heb ook niet veel feedback gekregen.
+
+wat ik wel heb gekregen is dat ik achterloop en dat ik me echt moet houden aan me planning die ik heb gemaakt
