@@ -43,9 +43,9 @@ W1, W2 = np.meshgrid(w1_values, w2_values)
 lossValues = lossFunction(W1, W2)
 
 # Hyperparameters & Initial Position
-w1_start, w2_start = -0.06, -0.3  # Starting coordinate on the hill
-learning_rate = 1.8
-iterations = 40
+w1_start, w2_start = -1, 1  # Starting coordinate on the hill
+learning_rate = 0.5
+iterations = 40 # epoch
 
 # Lists to store the path coordinates for plotting
 path_w1 = [w1_start]
