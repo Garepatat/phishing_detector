@@ -1,1 +1,16 @@
 public/
+.venv/
+venv/
+__pycache__/
+
+# Ignore dataset partitions and raw data
+docs/Andy/data/raw/*
+docs/Andy/data/processed/*
+
+# Ignore trained model binary weights
+docs/Andy/models/*
+
+# Keep the directory structure in Git
+!docs/Andy/data/raw/.gitkeep
+!docs/Andy/data/processed/.gitkeep
+!docs/Andy/models/.gitkeep
