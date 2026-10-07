@@ -60,3 +60,12 @@ We substract the gradient multipllied by the learning rate (step-size) from the 
 The formulas will be embedded in a loop where we will record every step.
 
 Using this implementation the program will always find the local minima (when the gradient is 0 and the formula will always return the current location). But it heavily depends on the hyperparameters' values.
+
+WEEK 3
+This week we will focus more on the visual aspect of the application. The mathematical basis had been set up.
+
+To get better visuals in the web app, we will be using "streamlit".
+Streamlit is an open-source python framework that allows you to create interactive web apps using only python.
+Using this framework we can build the app by only using simple functions what makes it easier.
+
+I have also divided the "frontend" logic and the maths "backend" into 2 different files to have a better organization of the code.
