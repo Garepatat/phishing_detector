@@ -26,6 +26,9 @@ df = df[[TEXT_COL, LABEL_COL]].dropna()
 df = df.drop_duplicates(subset=[TEXT_COL])
 print(f"Row count after removing missing values & duplicates: {len(df)}")
 
+# Filter out corrupted rows containing raw control characters                                              
+df = df[~df[TEXT_COL].astype(str).str.contains(r'[\x00-\x1f\x7f-\x9f]', regex=True)]    
+
 # 4. Standardize labels into binary integers (0 = Benign, 1 = Malicious)
 # Adjust the mapping values to match the raw strings in the dataset
 label_mapping = {

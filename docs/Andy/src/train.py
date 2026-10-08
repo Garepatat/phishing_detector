@@ -28,6 +28,10 @@ val_df = pd.read_csv(PROCESSED_DIR / "val.csv")
 TEXT_COL = "url"
 LABEL_COL = "type"
 
+# Filter out corrupted URLs containing raw binary/control characters
+train_df = train_df[~train_df[TEXT_COL].astype(str).str.contains(r'[\x00-\x1f\x7f-\x9f]', regex=True)]
+val_df = val_df[~val_df[TEXT_COL].astype(str).str.contains(r'[\x00-\x1f\x7f-\x9f]', regex=True)]
+
 X_train = train_df[TEXT_COL].astype(str).tolist()
 y_train = train_df[LABEL_COL].astype(np.float32).values
 
@@ -38,9 +42,25 @@ y_val = val_df[LABEL_COL].astype(np.float32).values
 # Multi-hots maps token vocabulary into a binary feature presence vector
 MAX_TOKENS = 10000  # Maximum number of unique tokens to consider
 
+# Custom URL standardizer: strips protocol and web boilerplate, then converts delimiters to spaces
+import keras
+@keras.saving.register_keras_serializable(package="url_ops", name="custom_url_standardize")
+def custom_url_standardize(input_data):
+    lowercase = tf.strings.lower(input_data)
+    # Strip protocol schemes (http://, https://) and leading www.
+    cleaned = tf.strings.regex_replace(lowercase, r"^https?:\/\/", "")
+    cleaned = tf.strings.regex_replace(cleaned, r"^www\.", "")
+    # Convert all delimiters / punctuation to spaces
+    cleaned = tf.strings.regex_replace(cleaned, r"[^a-z0-9]", " ")
+    # Remove standalone protocol and boilerplate stopwords ('http', 'https', 'www')
+    cleaned = tf.strings.regex_replace(cleaned, r"\b(http|https|www)\b", " ")
+    return cleaned
+
 vectorizer = layers.TextVectorization(
     max_tokens=MAX_TOKENS,
-    output_mode="multi_hot"
+    output_mode="multi_hot",
+    standardize=custom_url_standardize,
+    split="whitespace"
 )
 
 # Adapt vectorizer strictly to training data to prevent data leakage
@@ -89,6 +109,16 @@ val_dataset = (
     .prefetch(tf.data.AUTOTUNE)
 )
 
+# Compute class weights to counterbalance class imbalance
+num_total = len(y_train)
+num_pos = float(np.sum(y_train == 1.0))
+num_neg = float(np.sum(y_train == 0.0))
+
+class_weight = {
+    0: (1.0 / num_neg) * (num_total / 2.0),
+    1: (1.0 / num_pos) * (num_total / 2.0)
+}
+
 callbacks = [
     tf.keras.callbacks.EarlyStopping(
         monitor="val_loss",
@@ -103,11 +133,28 @@ history = model.fit(
     validation_data=val_dataset,
     epochs=EPOCHS,
     callbacks=callbacks,
+    class_weight=class_weight,
     verbose=1
 )
 
 # 7. Save trained model artifact for inference in Streamlit
-SAVE_PATH = MODEL_DIR / "phishing_dense_model.keras"
-model.save(str(SAVE_PATH))
-print(f"\nModel successfully saved to: {SAVE_PATH}")
+# Safely patch StringLookup.save_assets to write vocabulary with UTF-8 on Windows
+from keras.layers import StringLookup
+original_save_assets = StringLookup.save_assets
+
+def safe_save_assets(self, dir_path):
+    if self.input_vocabulary is not None:
+        return
+    vocabulary = self.get_vocabulary(include_special_tokens=True)
+    vocabulary_filepath = tf.io.gfile.join(dir_path, "vocabulary.txt")
+    with open(vocabulary_filepath, "w", encoding="utf-8") as f:
+        f.write("\n".join([str(w) for w in vocabulary]))
+
+try:
+    StringLookup.save_assets = safe_save_assets
+    SAVE_PATH = MODEL_DIR / "phishing_dense_model.keras"
+    model.save(str(SAVE_PATH))
+    print(f"\nModel successfully saved to: {SAVE_PATH}")
+finally:
+    StringLookup.save_assets = original_save_assets
 
