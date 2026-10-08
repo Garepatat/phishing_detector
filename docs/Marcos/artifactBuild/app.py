@@ -10,9 +10,7 @@ from math_engine import LANDSCAPES, run_gradient_descent
 st.set_page_config(page_title="3D Gradient Descent Visualizer", layout="wide")
 st.title("Interactive 3D Loss Landscape & Gradient Descent")
 
-# ---------------------------------------------------------
 # Sidebar Controls
-# ---------------------------------------------------------
 st.sidebar.header("1. Select Landscape")
 selected_landscape_name = st.sidebar.selectbox(
     "Loss Landscape",
@@ -21,24 +19,20 @@ selected_landscape_name = st.sidebar.selectbox(
 selected_loss_fn = LANDSCAPES[selected_landscape_name]
 
 st.sidebar.header("2. Hyperparameters & Initial Position")
+
+# Hyperparameters & Initial Position
 w1_start = st.sidebar.slider("Starting Weight 1 (w1)", -2.0, 2.0, -1.0, 0.05)
 w2_start = st.sidebar.slider("Starting Weight 2 (w2)", -2.0, 2.0, 1.0, 0.05)
 learning_rate = st.sidebar.slider("Learning Rate (η)", 0.001, 1.000, 0.500, 0.005)
 iterations = st.sidebar.slider("Iterations (Epochs)", 5, 100, 40, 5)
 
 
-# ---------------------------------------------------------
 # Execute Optimization Loop
-# ---------------------------------------------------------
 path_w1, path_w2, path_loss = run_gradient_descent(
     selected_loss_fn, w1_start, w2_start, learning_rate, iterations
 )
 
-
-# ---------------------------------------------------------
-# Live Coordinates Tracking (Metrics Display)
-# ---------------------------------------------------------
-# Display final metrics (we removed the per-epoch inspector)
+# Display final metrics
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("Final Weight 1 (w1)", f"{path_w1[-1]:.4f}")
 col2.metric("Final Weight 2 (w2)", f"{path_w2[-1]:.4f}")
@@ -46,20 +40,25 @@ col3.metric("Final Loss L(w1, w2)", f"{path_loss[-1]:.4f}")
 col4.metric("Total Steps", len(path_w1) - 1)
 
 
-# ---------------------------------------------------------
 # Creates the grid & computes mesh values
-# ---------------------------------------------------------
+# np.linspaces divides the space between two points in x equal parts
 w1_values = np.linspace(-2, 2, 100) # x-axis
 w2_values = np.linspace(-2, 2, 100) # y-axis
+
+# np.meshgrid creates two 2D arrays from two 1D vectors
+# W1 contains the x coordinate of every pair of coordinates
+# W2 contains the y coordinate of every pair of coordinates
 W1, W2 = np.meshgrid(w1_values, w2_values)
+
+# Calculate the loss value for each tuple of coordinates
+# lossFunction -> inside this function we do matricial operations
+# lossValues -> an array containing the loss value for each coordinate
 lossValues = selected_loss_fn(W1, W2)
 
 # Base surface used by the animated figure
 base_surface = go.Surface(z=lossValues, x=W1, y=W2, opacity=0.85)
 
-# ---------------------------------------------------------
-# Colores según el tema activo de Streamlit
-# ---------------------------------------------------------
+# Drawing graphs & visuals logic (streamlit and embedded javascript)
 try:
     is_dark = st.context.theme.type == "dark"   # Streamlit >= 1.46
 except Exception:
@@ -86,7 +85,6 @@ def build_figure():
         mode='markers', marker=dict(size=8, color='red', symbol='diamond'),
         name='Current Position')
 
-    # 0 = superficie, 1 = inicio, 2 = camino, 3 = marcador
     fig = go.Figure(data=[base_surface, start_point, path_trace, marker_trace])
 
     steps = [dict(
@@ -145,7 +143,6 @@ html = build_figure().to_html(
     default_height="750px",
 )
 
-# Quita el margen por defecto del iframe y asegura fondo transparente
 html = "<style>html,body{margin:0;padding:0;background:transparent;}</style>" + html
 
 components.html(html, height=760, scrolling=False)
