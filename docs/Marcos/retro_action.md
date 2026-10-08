@@ -5,4 +5,4 @@ In general terms, I was not used to work like this but I tried to keep track of 
 
 ## Learning Group Project
 For now I have been able to keep up with the initial plan I made to develop my artifact. Although I had to make some changes thanks to the feedback I recevied from the teachers, I have been able to adapt well to this and keep working on the project.
-I have also tried to give feedback to the rest of my temmates but I was lacking of feedback for my project. During the progress review I got some, but for the next weeks I would like to ask more feedback to the teachers and to my temmates to know if the development of the artifact is going in the right direction
+I have also tried to give feedback to the rest of my temmates but I was lacking of feedback for my project. During the progress review I got some, but for the next weeks I would like to ask more feedback to the teachers and to my temmates to know if the development of the artifact is going in the right direction.
