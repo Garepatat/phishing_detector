@@ -69,3 +69,7 @@ Streamlit is an open-source python framework that allows you to create interacti
 Using this framework we can build the app by only using simple functions what makes it easier.
 
 I have also divided the "frontend" logic and the maths "backend" into 2 different files to have a better organization of the code.
+
+Regarding the mathematical backend, I have added two more loss functions to let the user try different situations.
+
+The last thing needed for this week is to add a live visualizer to see how each step is updated. However I have some problems regarding the implementation and the compatibility between the different libraries so for now I will only add a slidebar to allow the user see how each step is updated. To do this, I added javascript code embedded in python to be able to updated the path without redrawing the graph.
