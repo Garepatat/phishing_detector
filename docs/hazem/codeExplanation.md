@@ -103,7 +103,7 @@ Een loop in een loop: ga binnen deze ene review elk woord-nummer langs. `j` is s
 ```python
             results[i, j] = 1.0
 ```
-Zet in rij `i` (deze review) op kolom `j` (dit woord) een 1. Zo staat er straks bij elk woord dat in de review voorkomt een 1, en bij de rest een 0. Dit is precies de multi-hot encoding uit `tweedeWeek.md`.
+Zet in rij `i` (deze review) op kolom `j` (dit woord) een 1. Zo staat er straks bij elk woord dat in de review voorkomt een 1, en bij de rest een 0. Dit is precies de multi-hot encoding uit `secondWeek.md`.
 
 ```python
     return results
