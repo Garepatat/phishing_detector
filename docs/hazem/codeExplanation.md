@@ -249,14 +249,14 @@ Ga alle 5 voorspellingen langs. `i` is het nummer (0 tot 4) en `p` is de voorspe
    ```
 5. **TensorFlow installeren** (één keer, duurt een paar minuten):
    ```
-   pip install tensorflow
+   py -V:3.12 -m pip install tensorflow
    ```
    Op een Mac typ je `pip3` in plaats van `pip`.
 6. **De code draaien:**
    ```
-   python week2_imdb.py
+   py -V:3.12 week2_imdb.py
    ```
-   Op een Mac typ je `python3` in plaats van `python`.
+   
 7. **Kijken of het werkt.** De eerste keer downloadt hij de dataset. Daarna zie je `Epoch 1/4` tot `Epoch 4/4` en aan het eind iets als `Test accuracy: 0.876`. Dan werkt het.
 
 Krijg je een rode foutmelding? Kopieer de laatste paar regels en vraag het aan Claude.
