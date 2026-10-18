@@ -256,7 +256,25 @@ Ga alle 5 voorspellingen langs. `i` is het nummer (0 tot 4) en `p` is de voorspe
    ```
    py -V:3.12 week2_imdb.py
    ```
-   
+
 7. **Kijken of het werkt.** De eerste keer downloadt hij de dataset. Daarna zie je `Epoch 1/4` tot `Epoch 4/4` en aan het eind iets als `Test accuracy: 0.876`. Dan werkt het.
+
+
+### Wat er gebeurt als ik het script draai
+
+1. **De data wordt geladen.** De eerste keer downloadt het script de IMDB-dataset (17 MB). Daarna staat hij op mijn computer en hoeft dat niet meer.
+2. **De reviews worden omgezet naar getallen.** Elke review wordt een vector van 10.000 nullen en enen (multi-hot encoding). Zo krijg ik een matrix van 25.000 × 10.000.
+3. **Het model traint 4 epochs.** Per epoch gaat het in 49 batches van 512 reviews door alle trainingsdata. Je ziet het leren: de training accuracy gaat van 79,6% naar 94,6% en de loss gaat van 0,52 naar 0,16.
+4. **Het model wordt getest op 25.000 nieuwe reviews.** Die heeft het nooit gezien. Daarop scoort het 87,8%.
+5. **Ik bekijk 5 voorspellingen.** 4 van de 5 zijn goed. Bij review 2 twijfelt het model (55%), en review 3 zit fout (76% positief, maar hij is negatief).
+
+### Wat ik hieruit concludeer
+
+- Het model werkt: na maar 4 epochs voorspelt het 88% van de nieuwe reviews goed.
+- Op de trainingsdata scoort het 94,6%, op nieuwe data 87,8%. Het model doet het dus beter op reviews die het al kent. Dat verschil van ongeveer 7% is het eerste teken van overfitting.
+- Als ik het script nog een keer draai, krijg ik bijna hetzelfde resultaat, maar niet precies (bij Claude was het 87,6%, bij mij 87,8%). Dat komt doordat de gewichten elke keer willekeurig beginnen.
+- In week 3 wil ik weten wat er gebeurt als ik langer train. Ik verwacht dat de training accuracy blijft stijgen, maar dat de test accuracy op een gegeven moment juist daalt.
+
+**het model leert, want de loss daalt per epoch”, “op nieuwe data scoort het 88%”, en “op trainingsdata scoort het hoger, en dat verschil is het begin van overfitting** 
 
 Krijg je een rode foutmelding? Kopieer de laatste paar regels en vraag het aan Claude.
