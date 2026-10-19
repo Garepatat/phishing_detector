@@ -27,6 +27,9 @@
 * **Deliverable:** An interactive web application featuring hyperparameter sliders ($\eta$, iterations, starting coordinates), landscape selection, live coordinate readouts, and real-time animation.
 
 ---
+readouts, and real-time animation.
+
+---
 
 ## Sprint 2: Optimizers, Dual Views & Educational Polish
 
@@ -44,3 +47,8 @@
 * **Task:** Conduct user testing sessions with non-experienced users to evaluate intuitive learning, compile a documented "Future Improvements" log, refactor code, upload the complete Markdown exploration plan to GitLab, and prepare the live presentation deck.
 * **Learning:** User testing methodologies, code refactoring, technical documentation writing, and demonstrating live technical artifacts.
 * **Deliverable:** A fully documented GitLab repository, user feedback analysis, future scope documentation, and a finished web visualizer ready for the final Sprint demonstration.
+
+### ADDITIONAL FEATURES (Outside the weekly planning)
+* Try javascript for the frontend and improve the visuals
+* Add a reset button to let the user decide when the parameters should be change (improve user's control over the app and avoid the graph from updating unintentionally).
+* Make the interactions with the graph more user-friendly.
