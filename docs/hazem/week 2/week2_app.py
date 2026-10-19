@@ -15,6 +15,7 @@ from tensorflow.keras import layers
 from tensorflow.keras.datasets import imdb
 
 NUM_WORDS = 10000
+WORD_COLORS = {"positief": "#22c55e", "negatief": "#ef4444"}
 
 # ---------------------------------------------------------------
 # 1. Data laden en voorbereiden (zelfde als week2_imdb.py)
@@ -98,6 +99,73 @@ def text_to_vector(text):
     return vector, known, unknown
 
 
+def word_effects(vector):
+    """Hoeveel telt elk woord mee? Ik haal steeds één woord weg en kijk hoeveel de kans op positief verandert."""
+    numbers = np.nonzero(vector[0])[0]
+    copies = np.repeat(vector, len(numbers), axis=0)
+    for row, number in enumerate(numbers):
+        copies[row, number] = 0.0
+    with_all_words = to_score(model.predict(vector, verbose=0)[0, 0])
+    without_word = to_score(model.predict(copies, verbose=0, batch_size=512)[:, 0])
+    # Positief getal = dit woord duwt richting positief. Negatief getal = richting negatief.
+    return {int(number): float(with_all_words - without) for number, without in zip(numbers, without_word)}
+
+
+def to_score(probability):
+    """Zet een kans (0 tot 1) om naar een score zonder grenzen (de 'logit').
+    Bij 99,9% zeker verandert de kans bijna niet meer als je een woord weghaalt, de score nog wel.
+    Zo kan ik ook bij hele zekere voorspellingen zien welke woorden meetellen."""
+    probability = np.clip(probability, 1e-7, 1 - 1e-7)
+    return np.log(probability / (1 - probability))
+
+
+def explain(vector, words_with_numbers):
+    """Maakt de uitleg: de review met gekleurde woorden, en een lijstje met de belangrijkste woorden."""
+    effects = word_effects(vector)
+    biggest = max([abs(effect) for effect in effects.values()] + [1e-9])
+
+    ranked = sorted(effects.items(), key=lambda item: item[1])
+    most_negative = [(n, e) for n, e in ranked[:10] if e < -biggest * 0.1]
+    most_positive = [(n, e) for n, e in reversed(ranked[-10:]) if e > biggest * 0.1]
+
+    # Alleen de 10 sterkste woorden per kant krijgen een kleur, anders wordt het onoverzichtelijk.
+    colored = {n: "positief" for n, e in most_positive}
+    colored.update({n: "negatief" for n, e in most_negative})
+    highlighted = [(word + " ", colored.get(number)) for word, number in words_with_numbers]
+
+    def rows(pairs):
+        lines = [f"| **{index_to_word[n]}** | {'🟩' * round(abs(e) / biggest * 10)} {abs(e) / biggest * 100:.0f} |" for n, e in pairs[:5]]
+        return "\n".join(lines) or "| (geen) | |"
+
+    table = (
+        "**Woorden die richting 👍 positief duwden**\n\n| Woord | Invloed |\n|---|---|\n" + rows(most_positive) +
+        "\n\n**Woorden die richting 👎 negatief duwden**\n\n| Woord | Invloed |\n|---|---|\n" + rows(most_negative).replace("🟩", "🟥") +
+        "\n\n*Invloed: het sterkste woord = 100. Ik heb dit berekend door elk woord één voor één weg te halen "
+        "en te kijken hoeveel de voorspelling dan verandert.*"
+    )
+    return highlighted, table
+
+
+def review_words(index):
+    """De woorden van een testreview, met het nummer dat het model ervoor gebruikt (of None als het model het woord niet kent)."""
+    pairs = []
+    for number in test_data_full[index][1:]:
+        word = index_to_word.get(number, "?")
+        if word != "br":
+            pairs.append((word, number if number < NUM_WORDS else None))
+    return pairs
+
+
+def text_words(text):
+    """Hetzelfde, maar voor een zelfgeschreven review."""
+    pairs = []
+    for word in re.findall(r"[A-Za-z']+", text):
+        number = word_index.get(word.lower())
+        known = number is not None and number + 3 < NUM_WORDS
+        pairs.append((word, number + 3 if known else None))
+    return pairs
+
+
 def score_text(score):
     return (
         f"### Scorebord\n"
@@ -112,7 +180,7 @@ def score_text(score):
 def new_review(score):
     index = random.randrange(len(test_data_full))
     hidden = gr.update(visible=False)
-    return index, review_to_text(index), hidden, hidden, hidden, gr.update(interactive=True), gr.update(interactive=True), score_text(score)
+    return index, review_to_text(index), hidden, hidden, hidden, hidden, hidden, gr.update(interactive=True), gr.update(interactive=True), score_text(score)
 
 
 def make_guess(guess, index, score):
@@ -128,11 +196,15 @@ def make_guess(guess, index, score):
     ai = "✅ De AI had het goed" if ai_guess == real else "❌ De AI had het fout"
     result = f"## Het echte antwoord: {label_to_text(real)}\n{you}  ·  {ai}"
 
+    highlighted, table = explain(x_test[index:index + 1], review_words(index))
+
     disabled = gr.update(interactive=False)
     return (
         gr.update(value=result, visible=True),
         gr.update(value=prediction_to_label(probability), visible=True),
         gr.update(visible=True),
+        gr.update(value=highlighted, visible=True),
+        gr.update(value=table, visible=True),
         disabled,
         disabled,
         score,
@@ -148,18 +220,20 @@ def show_mistake():
         f"**Echt antwoord:** {label_to_text(real)}  ·  "
         f"**De AI dacht:** {label_to_text(1 - real)} ({max(probability, 1 - probability):.0%} zeker)"
     )
-    return review_to_text(index), info, prediction_to_label(probability)
+    highlighted, table = explain(x_test[index:index + 1], review_words(index))
+    return review_to_text(index), info, prediction_to_label(probability), highlighted, table
 
 
 def predict_own_review(text):
     if not text.strip():
-        return None, "Typ eerst een review."
+        return None, "Typ eerst een review.", None, ""
     vector, known, unknown = text_to_vector(text)
     probability = model.predict(vector, verbose=0)[0, 0]
     info = f"Het model kent **{len(known)}** van je woorden."
     if unknown:
         info += f" Onbekend (genegeerd): {', '.join(sorted(set(unknown)))}"
-    return prediction_to_label(probability), info
+    highlighted, table = explain(vector, text_words(text))
+    return prediction_to_label(probability), info, highlighted, table
 
 
 def training_plot():
@@ -207,7 +281,7 @@ with gr.Blocks(title="Week 2: Review-classifier") as app:
             )
             with gr.Row():
                 with gr.Column():
-                    gr.Markdown("**1. Raad zelf**\n\nLees een echte review, raad zelf en kijk of jij of de AI het beter weet.")
+                    gr.Markdown("**1. Raad zelf**\n\nLees een echte review, raad zelf en kijk of jij of de AI het beter weet. Je ziet ook welke woorden de AI liet kiezen.")
                     go_guess = gr.Button("Begin met raden", variant="primary")
                 with gr.Column():
                     gr.Markdown("**2. Schrijf zelf een review**\n\nTyp je eigen review en kijk wat de AI ervan vindt.")
@@ -238,10 +312,15 @@ with gr.Blocks(title="Week 2: Review-classifier") as app:
             result_box = gr.Markdown(visible=False)
             ai_heading = gr.Markdown("### Wat de AI denkt", visible=False)
             ai_label = gr.Label(label="Kans volgens de AI", visible=False)
+            ai_why = gr.HighlightedText(
+                label="Hoe kwam de AI hierop? Groen = duwde richting positief, rood = richting negatief",
+                color_map=WORD_COLORS, show_inline_category=False, visible=False,
+            )
+            ai_top_words = gr.Markdown(visible=False)
             next_button = gr.Button("➡️ Volgende review")
 
-            guess_outputs = [result_box, ai_label, ai_heading, positive_button, negative_button, score, scoreboard]
-            new_outputs = [current_index, review_box, result_box, ai_label, ai_heading, positive_button, negative_button, scoreboard]
+            guess_outputs = [result_box, ai_label, ai_heading, ai_why, ai_top_words, positive_button, negative_button, score, scoreboard]
+            new_outputs = [current_index, review_box, result_box, ai_label, ai_heading, ai_why, ai_top_words, positive_button, negative_button, scoreboard]
 
             positive_button.click(lambda i, s: make_guess(1, i, s), [current_index, score], guess_outputs)
             negative_button.click(lambda i, s: make_guess(0, i, s), [current_index, score], guess_outputs)
@@ -254,7 +333,9 @@ with gr.Blocks(title="Week 2: Review-classifier") as app:
             own_button = gr.Button("Wat vindt de AI?", variant="primary")
             own_label = gr.Label(label="Kans volgens de AI")
             own_info = gr.Markdown()
-            own_button.click(predict_own_review, own_text, [own_label, own_info])
+            own_why = gr.HighlightedText(label="Hoe kwam de AI hierop? Groen = positief, rood = negatief", color_map=WORD_COLORS, show_inline_category=False)
+            own_top_words = gr.Markdown()
+            own_button.click(predict_own_review, own_text, [own_label, own_info, own_why, own_top_words])
             gr.Examples(
                 ["This movie was amazing, the acting was great and I loved the story.",
                  "Boring and way too long. The worst film I have seen this year.",
@@ -271,7 +352,9 @@ with gr.Blocks(title="Week 2: Review-classifier") as app:
             mistake_text = gr.Textbox(label="Review", lines=10, interactive=False)
             mistake_info = gr.Markdown()
             mistake_label = gr.Label(label="Kans volgens de AI")
-            mistake_button.click(show_mistake, None, [mistake_text, mistake_info, mistake_label])
+            mistake_why = gr.HighlightedText(label="Hoe kwam de AI hierop? Groen = positief, rood = negatief", color_map=WORD_COLORS, show_inline_category=False)
+            mistake_top_words = gr.Markdown()
+            mistake_button.click(show_mistake, None, [mistake_text, mistake_info, mistake_label, mistake_why, mistake_top_words])
 
         with gr.Tab("4. Hoe heeft het model geleerd?", id="training"):
             gr.Markdown(
