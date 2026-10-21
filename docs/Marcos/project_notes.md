@@ -123,6 +123,10 @@ $$m \leftarrow \beta_1 m + (1-\beta_1)\nabla L \quad \text{(average gradient: di
 $$v \leftarrow \beta_2 v + (1-\beta_2)(\nabla L)^2 \quad \text{(average squared gradient: steepness)}$$
 $$\hat m = \tfrac{m}{1-\beta_1^t},\ \hat v = \tfrac{v}{1-\beta_2^t} \quad \text{(bias correction, because } m, v \text{ start at 0)}$$
 
+$\beta_1$ sets how much momentum Adam has (high = more inertia and overshooting, 0 = no momentum). $\beta_2$ sets how quickly the step size adapts (low = always full-size steps, so it bounces around the minimum; high = steps shrink as the terrain flattens). $\epsilon$ only prevents division by zero; if it is too large compared to the gradients, Adam stops being adaptive and behaves like Momentum/SGD.
+
+Relation between $\beta_1$ and $\beta_2$: each $\beta$ gives a memory of about $\frac{1}{1-\beta}$ steps, so with the default values $m$ remembers ~10 steps ($\beta_1 = 0.9$) and $v$ ~1000 steps ($\beta_2 = 0.999$). $\beta_2$ should be larger than $\beta_1$: the direction ($m$) reacts quickly while the step-size scaling ($v$) stays stable. If $\beta_1$ is much larger than $\beta_2$ (e.g. $\beta_1 = 0.99$, $\beta_2 = 0.9$), $v$ forgets old gradients faster than $m$, so $\frac{\hat m}{\sqrt{\hat v}}$ becomes much bigger than 1 and Adam takes huge steps exactly when it should slow down (near the minimum), which can make it unstable or diverge. If both have the same value, the steps are always about $\eta$ and Adam bounces around the minimum instead of settling.
+
 To obtain the new weights we use:
 $$w \leftarrow w - \eta \frac{\hat m}{\sqrt{\hat v}+\epsilon}$$
 
