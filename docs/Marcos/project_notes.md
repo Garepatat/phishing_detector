@@ -83,3 +83,65 @@ I have also divided the "frontend" logic and the maths "backend" into 2 differen
 Regarding the mathematical backend, I have added two more loss functions to let the user try different situations.
 
 The last thing needed for this week is to add a live visualizer to see how each step is updated. However I have some problems regarding the implementation and the compatibility between the different libraries so for now I will only add a slidebar to allow the user see how each step is updated. To do this, I added javascript code embedded in python to be able to updated the path without redrawing the graph every time.
+
+### WEEK 4
+During this week we are going to add different optimizers to the program.
+The optimizer is the part of the program that is in charge of finding the new weights on each step. It is possible to look for the new weights on different ways.
+
+Till now:
+We were using the Vanilla SGD optimizer, the most simple one. It works as follow:
+$w \leftarrow w - \eta \nabla L$, only looking at the current gradient.
+
+Problems:
+
+Always uses the maximum number of epochs available but it never actually reaches the lowest point.
+
+No memory: it zig-zags in narrow valleys.
+
+Slow in flat areas: a small gradient means tiny steps.
+
+One $\eta$ (learning rate) for every weight: too big for some weights, too small for others.
+
+We have added 2 new optimizers:
+
+#### MOMENTUM OPTIMIZATION LOOP
+It acts as a ball rolling downhill. Adds a component of velocity:
+
+$$v \leftarrow \beta v - \eta \nabla L \qquad w \leftarrow w + v$$
+
+The velocity $v$ builds up over the steps. $\beta = 0.9$ keeps 90% of the previous speed (fixed amount).
+
+It speeds up in consistent directions and damps zig-zags. It can also roll over small bumps.
+
+Downside: it can overshoot the minimum and oscillate around it.
+
+#### ADAM OPTIMIZATION LOOP (ADAPTIVE MOMENT ESTIMATION)
+
+If we want to obtain the new weights using this optimizer we need to compute two different parts:
+
+$$m \leftarrow \beta_1 m + (1-\beta_1)\nabla L \quad \text{(average gradient: direction)}$$
+$$v \leftarrow \beta_2 v + (1-\beta_2)(\nabla L)^2 \quad \text{(average squared gradient: steepness)}$$
+$$\hat m = \tfrac{m}{1-\beta_1^t},\ \hat v = \tfrac{v}{1-\beta_2^t} \quad \text{(bias correction, because } m, v \text{ start at 0)}$$
+
+To obtain the new weights we use:
+$$w \leftarrow w - \eta \frac{\hat m}{\sqrt{\hat v}+\epsilon}$$
+
+$m \rightarrow$ only measures the direction of the gradient and makes the average between the last ones.
+
+$v \rightarrow$ It does the same as $m$ but focused on the step size.
+
+How it works:
+
+$$\frac{\hat m}{\sqrt{\hat v}} \approx \frac{\text{consistent direction}}{\text{typical size}}$$
+Consistent gradients give a value near ±1, so the step is a full $\eta$.
+
+Inconsistent or noisy gradients give a value near 0, so the step is small.
+
+The step never gets much bigger than $\eta$. This is why Adam stayed controlled on the Saddle Point while SGD and Momentum ran off the map.
+
+SUMMARY: the ratio compares the average gradient with its typical size. It’s ±1 when the gradient is consistent (low variance) and near 0 when the gradient is noisy or changes sign.
+
+In general terms, Adam is the best optimzer within these ones when using an appropiate number of epochs. Almost always would get a better final loss than the Momentum optimizer and in less steps than the Vanilla SGD.
+
+#### Comparison between Vanilla SGD and Adam
+With a big number of epochs, the Vanilla SGD optimizer would always get to a lower point than the Adam optimizer. However, the difference between their final result could be 0.0001 and the Vanilla SGD optimizer could double the number of epochs used. So, in general terms, the Adam optimizer is more optimal.

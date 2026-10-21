@@ -48,7 +48,7 @@ readouts, and real-time animation.
 * **Learning:** User testing methodologies, code refactoring, technical documentation writing, and demonstrating live technical artifacts.
 * **Deliverable:** A fully documented GitLab repository, user feedback analysis, future scope documentation, and a finished web visualizer ready for the final Sprint demonstration.
 
-### ADDITIONAL FEATURES (Outside the weekly planning)
+### ADDITIONAL FEATURES (Outside the weekly planning) - Got from feedback
 * Try javascript for the frontend and improve the visuals
 * Add a reset button to let the user decide when the parameters should be change (improve user's control over the app and avoid the graph from updating unintentionally).
 * Make the interactions with the graph more user-friendly.
