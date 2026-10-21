@@ -46,7 +46,11 @@ def compute_gradients(loss_fn, w1, w2, epsilon=1e-5):
     return dw1, dw2
 
 
-# Gradient Descent Optimization Loop
+# OPTIMIZERS
+# Every optimizer returns the same thing: the recorded path (w1, w2, loss) of each step,
+# so the frontend can draw all of them in the same way.
+
+# Gradient Descent Optimization Loop (Vanilla SGD)
 def run_gradient_descent(loss_fn, w1_start, w2_start, learning_rate, iterations):
     path_w1 = [w1_start]
     path_w2 = [w2_start]
@@ -68,3 +72,90 @@ def run_gradient_descent(loss_fn, w1_start, w2_start, learning_rate, iterations)
         path_loss.append(loss_fn(curr_w1, curr_w2))
 
     return path_w1, path_w2, path_loss
+
+
+# Momentum Optimization Loop
+# The point behaves like a ball rolling downhill: it accumulates speed (velocity)
+# from previous steps, so it can roll through flat areas and small bumps.
+#   velocity = momentum * velocity - learning_rate * gradient
+#   w_new    = w_old + velocity
+def run_momentum(loss_fn, w1_start, w2_start, learning_rate, iterations, momentum=0.9):
+    path_w1 = [w1_start]
+    path_w2 = [w2_start]
+    path_loss = [loss_fn(w1_start, w2_start)]
+
+    curr_w1, curr_w2 = w1_start, w2_start
+    # The ball starts without speed
+    velocity_w1, velocity_w2 = 0.0, 0.0
+
+    for _ in range(iterations):
+        dw1, dw2 = compute_gradients(loss_fn, curr_w1, curr_w2)
+
+        # Keep a fraction of the previous velocity and add the new downhill push
+        velocity_w1 = momentum * velocity_w1 - learning_rate * dw1
+        velocity_w2 = momentum * velocity_w2 - learning_rate * dw2
+
+        # Move using the velocity instead of the raw gradient
+        curr_w1 += velocity_w1
+        curr_w2 += velocity_w2
+
+        path_w1.append(curr_w1)
+        path_w2.append(curr_w2)
+        path_loss.append(loss_fn(curr_w1, curr_w2))
+
+    return path_w1, path_w2, path_loss
+
+
+# Adam Optimization Loop (Adaptive Moment Estimation)
+# Combines momentum (1st moment: average of the gradients) with an adaptive learning
+# rate per weight (2nd moment: average of the squared gradients). Weights with big
+# gradients get smaller steps and weights with small gradients get bigger steps.
+#   m     = beta1 * m + (1 - beta1) * gradient
+#   v     = beta2 * v + (1 - beta2) * gradient^2
+#   m_hat = m / (1 - beta1^t),  v_hat = v / (1 - beta2^t)   -> bias correction
+#   w_new = w_old - learning_rate * m_hat / (sqrt(v_hat) + epsilon)
+def run_adam(loss_fn, w1_start, w2_start, learning_rate, iterations,
+             beta1=0.9, beta2=0.999, epsilon=1e-8):
+    path_w1 = [w1_start]
+    path_w2 = [w2_start]
+    path_loss = [loss_fn(w1_start, w2_start)]
+
+    curr_w1, curr_w2 = w1_start, w2_start
+    # Moment estimates start at 0 for both weights
+    m_w1, m_w2 = 0.0, 0.0
+    v_w1, v_w2 = 0.0, 0.0
+
+    for t in range(1, iterations + 1):
+        dw1, dw2 = compute_gradients(loss_fn, curr_w1, curr_w2)
+
+        # 1st moment: running average of the gradient (direction + momentum)
+        m_w1 = beta1 * m_w1 + (1 - beta1) * dw1
+        m_w2 = beta1 * m_w2 + (1 - beta1) * dw2
+
+        # 2nd moment: running average of the squared gradient (how steep it is)
+        v_w1 = beta2 * v_w1 + (1 - beta2) * dw1**2
+        v_w2 = beta2 * v_w2 + (1 - beta2) * dw2**2
+
+        # Bias correction: m and v start at 0, so the first steps are too small without it
+        m_hat_w1 = m_w1 / (1 - beta1**t)
+        m_hat_w2 = m_w2 / (1 - beta1**t)
+        v_hat_w1 = v_w1 / (1 - beta2**t)
+        v_hat_w2 = v_w2 / (1 - beta2**t)
+
+        # Each weight gets its own effective step size
+        curr_w1 -= learning_rate * m_hat_w1 / (np.sqrt(v_hat_w1) + epsilon)
+        curr_w2 -= learning_rate * m_hat_w2 / (np.sqrt(v_hat_w2) + epsilon)
+
+        path_w1.append(curr_w1)
+        path_w2.append(curr_w2)
+        path_loss.append(loss_fn(curr_w1, curr_w2))
+
+    return path_w1, path_w2, path_loss
+
+
+# Dictionary mapping names to optimizer functions
+OPTIMIZERS = {
+    "SGD": run_gradient_descent,
+    "Momentum": run_momentum,
+    "Adam": run_adam
+}
