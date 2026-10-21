@@ -28,17 +28,53 @@ def custom_url_split(input_data):
 @keras.saving.register_keras_serializable(package="url_ops", name="custom_url_standardize")
 def custom_url_standardize(input_data):
     lowercase = tf.strings.lower(input_data)
-    # Strip protocol schemes (http://, https://) and leading www.
+    # Strip protocol schemes (http://, https://), leading www., and trailing slashes
     cleaned = tf.strings.regex_replace(lowercase, r"^https?:\/\/", "")
     cleaned = tf.strings.regex_replace(cleaned, r"^www\.", "")
-    # Convert all delimiters / punctuation to spaces
-    cleaned = tf.strings.regex_replace(cleaned, r"[^a-z0-9]", " ")
+    cleaned = tf.strings.regex_replace(cleaned, r"\/+$", "")
+    # Replace underscores in raw URL with spaces first so path params like 'nav_logo' split cleanly
+    cleaned = tf.strings.regex_replace(cleaned, r"_", " ")
+    # Flag structural spoofing indicators inside the hostname (before first /, ?, or #):
+    # 1) Hyphenated hostnames (e.g., 'amazon-prirne.com')
+    cleaned = tf.strings.regex_replace(
+        cleaned, r"^([^\/\?\#]*-[^\/\?\#]*)", r"feat_hyphen_host \1"
+    )
+    # 2) Deep subdomain chains (3+ dots in hostname, e.g., 'amazon.de.newssend0.com')
+    cleaned = tf.strings.regex_replace(
+        cleaned, r"^([^\/\?\#]*\.[^\/\?\#]*\.[^\/\?\#]*\.[^\/\?\#]*)", r"feat_deep_sub \1"
+    )
+    # Extract TLD-independent registered host ('host_amazon') and TLD ('tld_nl', 'tld_com')
+    # tokens at the start of the URL so legitimate international domains ('amazon.nl',
+    # 'amazon.co.uk', 'amazon.com', 'github.com') share the same safe 'host_<brand>' token,
+    # while brand names in paths or hyphenated spoofs remain bare tokens ('amazon').
+    cleaned = tf.strings.regex_replace(
+        cleaned,
+        r"^([a-z0-9]+)\.(co|com|org|net|edu|gov|ac)\.([a-z]{2})([\/\?\#]|$)",
+        r"host_\1 tld_\2_\3 \4"
+    )
+    cleaned = tf.strings.regex_replace(
+        cleaned,
+        r"^([a-z0-9]+)\.([a-z0-9]+)\.(co|com|org|net|edu|gov|ac)\.([a-z]{2})([\/\?\#]|$)",
+        r"sub_\1 host_\2 tld_\3_\4 \5"
+    )
+    cleaned = tf.strings.regex_replace(
+        cleaned,
+        r"^([a-z0-9]+)\.(com|org|net|edu|gov|nl|de|uk|fr|es|it|eu|be|ca|au|jp|us|io|co|info)([\/\?\#]|$)",
+        r"host_\1 tld_\2 \3"
+    )
+    cleaned = tf.strings.regex_replace(
+        cleaned,
+        r"^([a-z0-9]+)\.([a-z0-9]+)\.(com|org|net|edu|gov|nl|de|uk|fr|es|it|eu|be|ca|au|jp|us|io|co|info)([\/\?\#]|$)",
+        r"sub_\1 host_\2 tld_\3 \4"
+    )
+    # Convert all non-alphanumeric delimiters (except underscore in synthetic tokens) to spaces
+    cleaned = tf.strings.regex_replace(cleaned, r"[^a-z0-9_]", " ")
     # Remove standalone protocol and boilerplate stopwords ('http', 'https', 'www')
     cleaned = tf.strings.regex_replace(cleaned, r"\b(http|https|www)\b", " ")
     return cleaned
 
 @st.cache_resource
-def load_trained_model(path: Path):
+def load_trained_model(path: Path, mtime: float = 0.0):
     """Load and cache the trained Keras model artifact safely under Windows."""
     if not path.exists():
         st.error(f"Model file not found at: {path}. Train the model first.")
@@ -76,8 +112,10 @@ def load_trained_model(path: Path):
 
     return loaded_model
 
+# Automatically reload the cached model whenever the .keras file's modification timestamp changes
+model_mtime = MODEL_PATH.stat().st_mtime if MODEL_PATH.exists() else 0.0
 with st.spinner("Loading neural network model..."):
-    model = load_trained_model(MODEL_PATH)
+    model = load_trained_model(MODEL_PATH, model_mtime)
 
 # 3. User Interface Layout
 st.title("🛡️ Malicious URL Phishing Detector")

@@ -137,6 +137,74 @@ def custom_url_standardize(input_data):
 
 ---
 
+## Log Entry 6 — 21/10/2026: High False-Positive Scores on Safe Root Domains (`amazon.com` $\to 0.9026$)
+
+### 1. Symptom & Observation
+When testing well-known safe root domains in the Streamlit app, the model output unexpectedly high malicious probabilities:
+* `https://www.amazon.com` $\to$ **`0.9026` (Blocked)**, whereas a deep product link `https://www.amazon.com/dp/B08N5WRWNW` scored **`0.0038` (Safe)**.
+* Similarly, bare root domains `google.com` (`0.9483`), `paypal.com` (`0.8181`), and `apple.com` (`0.9886`) were flagged as malicious.
+
+### 2. Root Cause Analysis
+1. **Unordered Bag-of-Words (`multi_hot`) Erased URL Hierarchy**:
+   Replacing all punctuation (`[^a-z0-9]`) with spaces treated dots (`.`), hyphens (`-`), and slashes (`/`) identically:
+   * Legitimate root domain: `https://www.amazon.com` $\to$ `['amazon', 'com']`
+   * Hyphenated phishing domain: `http://amazon-prirne.com` (`prirne` is `[UNK]`) $\to$ `['amazon', 'com', '[UNK]']`
+   * Phishing subfolder: `http://c3scripts.com/amazon/` (`c3scripts` is `[UNK]`) $\to$ `['amazon', 'com', '[UNK]']`
+2. **Dataset Length Bias (Deep Links vs. Homepages)**:
+   In `train.csv`, out of 3,742 benign Amazon URLs, **only 1** was the bare homepage `amazon.com/` (2 tokens); 99% were long product URLs (`8–9+ tokens`) containing `/dp/` or `/gp/`. Conversely, 2–4 token URLs containing `"amazon"` in the dataset were **70% malicious** (`amazon-prirne.com`, `amazon.de.newssend0.com`).
+3. **High Baseline Prior (`0.9285`) from Class Weighting + Short-URL Skew**:
+   Because 8+ token URLs in `malicious_phish.csv` were >90% benign while 2–4 token URLs were ~32% malicious—and `class_weight` weighted malicious samples **$4.55\times$** heavier ($w_1 = 2.77$ vs. $w_0 = 0.61$)—the network set its 0-token baseline bias to **`0.9285` (Malicious)** and relied on multiple benign path tokens (`dp`, `gp`, `watch`, `wiki`) to pull the score down toward `0.00`.
+
+### 3. Solution & Verification
+* Augmented `train_df` (strictly after `train_test_split` to preserve `val.csv` and `test.csv` isolation) with bare hostnames extracted from benign training URLs so short 2-token benign domains are properly represented.
+* Updated `custom_url_standardize` to extract structural host indicators before stripping punctuation.
+
+---
+
+## Log Entry 7 — 21/10/2026: Raw Dataset Tail-Block Label Inversion & International Domain Poisoning (`amazon.nl`, `github.com`)
+
+### 1. Symptom & Observation
+Even after adding initial `host_<domain>_<tld>` tokens, testing specific real-world URLs still produced high malicious probabilities:
+* `https://github.com/addyosmani/agent-skills/blob/main/docs/adoption-guide.md` $\to$ **`0.9314`**
+* `https://www.amazon.nl/ref=nav_logo` $\to$ **`0.8469`**
+* `https://www.amazon.nl` $\to$ **`0.9500`**
+
+### 2. Root Cause Analysis
+1. **Discovery of Inverted Labels in the Final 96,005 Rows of `malicious_phish.csv`**:
+   Block-level auditing of `malicious_phish.csv` uncovered a major ground-truth corruption in the raw Kaggle dataset:
+   * **Rows `555,186–603,181` (47,996 rows):** Phishing URLs from the ISCX-URL-2016 corpus (`cephtex.com/Paypal/Processing.htm`, `nobell.it/.../login.SkyPe.com/...`) were mislabeled as **`benign`**.
+   * **Rows `603,182–651,190` (48,009 rows):** Legitimate DMOZ Open Directory URLs (`www.sec.gov/edgar.shtml`, `github.com/nvie/gitflow`, `github.com/SublimeText`, `rogerdudler.github.com/git-guide/`, `tools.ietf.org/html/rfc2409`, university `.edu` pages) were mislabeled as **`phishing`**!
+   * Because **30 out of 32 `github.com` URLs** and hundreds of documentation paths (`docs`, `guide`, `main`, `skills`, `agent`) resided in rows `603,182–651,190`, the raw dataset explicitly taught the model that `github.com` documentation links were 90%+ phishing.
+2. **Defacement Partition Poisoned `.nl` Domains**:
+   In `malicious_phish.csv`, **6,000 out of 7,270 `.nl` URLs (92%)** belong to the `defacement` class (legitimate Dutch websites that had a page defaced). Mapping `"defacement": 1` caused the `.nl` TLD token alone to score **`0.9128`**.
+3. **TLD-Coupled Host Token Tug-of-War & Underscore Splitting**:
+   * Emitting both `host_amazon_com` and `amazon` caused the model to assign a **`+0.9773` malicious weight** to bare `amazon` (which appeared in `amazon-prirne.com`) and a large negative weight to `host_amazon_com`. When testing `amazon.nl`, `host_amazon_nl` was Out-of-Vocabulary (`[UNK]`), leaving the `+0.9773` weight on `amazon` unopposed.
+   * Preserving `_` before splitting kept `nav_logo` as a single OOV token instead of splitting it into `nav` and `logo`.
+
+### 3. Solution & Verification
+1. **Repaired Inverted Tail Blocks in [`data_pipeline.py`]**:
+   Reassigned rows `555,186–603,181` to `"phishing"` and rows `603,182–651,190` to `"benign"`, and excluded `"defacement"` from `label_mapping`. After this repair, the empirical malicious rate of `github` dropped from `89.5%` to `10.5%`, `guide` dropped to `1.4%`, and `skills` dropped to `0.0%`.
+2. **TLD-Independent `host_<domain>` Tokenization in [`train.py`] and [`app.py`]**:
+   * Replaced `_` with spaces **before** injecting synthetic tokens so `nav_logo` splits into `nav logo`.
+   * Replaced clean registered hostnames with TLD-independent `host_<domain>` and `tld_<tld>` tokens (`https://www.amazon.nl/ref=nav_logo` $\to$ `host_amazon tld_nl ref nav logo`) without emitting bare `amazon`. Now `amazon.com`, `amazon.nl`, `amazon.de`, and `amazon.co.uk` all share `host_amazon`, while bare `amazon` only occurs in spoofed paths or hyphenated domains (`feat_hyphen_host amazon prirne com`).
+   * Used unweighted loss (`class_weight = {0: 1.0, 1: 1.0}`) and sampled bare hosts across both common and rare (`[UNK]`) benign domains so unseen tokens remain calibrated.
+
+---
+
+## Log Entry 8 — 21/10/2026: Holdout Evaluation & Two-Tier Behavioral Testing (`evaluate.py`)
+
+### 1. Symptom & Need
+Manual spot-checking of individual links in Streamlit was too slow to catch regressions across both statistical metrics and real-world edge cases, and running a standalone evaluation script without registering `custom_url_standardize` fails during `tf.keras.models.load_model()`.
+
+### 2. Solution & Implementation
+Created [`evaluate.py`] in `docs/Andy/src/` with:
+1. Registered `@keras.saving.register_keras_serializable(package="url_ops", name="custom_url_standardize")` and the UTF-8 `StringLookup.load_assets` patch for standalone model loading.
+2. **Part 1 — Holdout Evaluation ($\tau = 0.50$)**: Computes ROC-AUC, per-class Precision/Recall/F1 (`classification_report`), and the Confusion Matrix ($TN, FP, FN, TP$) over the isolated holdout set (`test.csv`).
+3. **Part 2 — Threshold Trade-Off Sweep ($\tau \in \{0.20, 0.35, 0.50, 0.65, 0.80\}$)**: Quantifies how Precision, Recall, F1, False Positives, and Missed Phishing Attacks vary across decision thresholds.
+4. **Part 3 — Golden Test Suite**: Automated pass/fail check on 12 real-world safe links (`amazon.com`, `amazon.nl`, `amazon.nl/ref=nav_logo`, `github.com/.../adoption-guide.md`, `wikipedia.org`, `youtube.com`) and brand-spoofing phishing links (`amazon-prirne.com`, `amazon.de.newssend0.com`, `paypal.com-confirm-account-login.tk`, `appleid.apple.co.uk.verify8.srv-woa1.com`).
+
+---
+
 ## Summary of Key Lessons Learned
 
 | Topic | Key Takeaway |
@@ -144,5 +212,8 @@ def custom_url_standardize(input_data):
 | **Keras 3 on Windows** | Keras does not specify `encoding="utf-8"` in `save_assets`/`load_assets`. Always enforce explicit UTF-8 I/O when dealing with non-ASCII vocabularies on Windows. |
 | **Unicode Line Delimiters** | Python's `str.splitlines()` breaks on Unicode C1 control characters (`\x85`). Use explicit CRLF/LF splitting when reading structured text files. |
 | **Preprocessing Order** | In Keras `TextVectorization`, `standardize()` runs before `split()`. Replace delimiters in `standardize()` to preserve token structure. |
-| **Custom Layer Serialization** | Custom Keras functions must be decorated with `@keras.saving.register_keras_serializable` and registered in both training and inference scripts. |
-| **Responsible AI & Data Bias** | Beware of dataset collection artifacts (like protocol presence). Disproportionate superficial features lead to shortcut learning that fails in real-world deployment. |
+| **Custom Layer Serialization** | Custom Keras functions must be decorated with `@keras.saving.register_keras_serializable` and registered in training, inference, and evaluation scripts. |
+| **Responsible AI & Data Bias** | Beware of dataset collection artifacts (like protocol presence or URL length). Disproportionate superficial features lead to shortcut learning that fails in real-world deployment. |
+| **Benchmark Label Auditing** | Public benchmark datasets can contain severe label corruption (nearly 96,000 inverted rows in `malicious_phish.csv`). Always inspect contiguous label blocks and sample edge cases. |
+| **Structural Feature Disentanglement** | Flat bag-of-words conflates host domains with paths and hyphenated spoofs. Extracting TLD-independent `host_<domain>` tokens cleanly separates legitimate brands from spoofs across international TLDs. |
+| **Two-Tier Evaluation** | Combine statistical holdout evaluation (`test.csv` ROC-AUC & threshold sweeps) with a deterministic behavioral "Golden Test Suite" to verify Out-of-Distribution reliability. |

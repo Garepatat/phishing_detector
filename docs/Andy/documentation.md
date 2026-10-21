@@ -5,7 +5,7 @@
 ## 7/10: Data Ingestion, Text Preprocessing, and Deep Learning Architecture
 
 ### 1. Pipeline Architecture and Data Ingestion
-* **Implementation `data_pipeline.py` and `train.py`:
+* **Implementation `data_pipeline.py` and `train.py`:**
   * Established reproducible, cross-platform path resolution via `pathlib.Path(__file__).resolve().parent` to avoid brittle hardcoded paths across Windows environments.
   * Filtered unprintable binary / C0/C1 control characters (`[\x00-\x1f\x7f-\x9f]`) from the raw dataset to eliminate corrupted byte artifacts before vectorization.
   * Partitioned the raw dataset into stratified training (`train.csv`, 70%), validation (`val.csv`, 15%), and holdout testing (`test.csv`, 15%) splits to prevent data leakage during vocabulary adaptation and weight optimization.
@@ -97,3 +97,55 @@
   * **Operational Regimes**:
     * **Low Threshold ($\tau < 0.40$)**: Minimizes False Negatives ($FN \to 0 \implies \text{Recall} \to 1.0$), ensuring zero phishing leaks at the cost of higher False Positives ($FP \uparrow$).
     * **High Threshold ($\tau > 0.60$)**: Minimizes False Positives ($FP \to 0 \implies \text{Precision} \to 1.0$), ensuring valid web access is not disrupted at the cost of higher False Negatives ($FN \uparrow$).
+
+---
+# week 1 sprint 2
+## 21/10: Dataset Label Auditing, Structural Host Tokenization, and Holdout Evaluation
+
+### 1. Dataset Label Auditing, Tail-Block Inversion Repair, and Root-Domain Balancing
+* **Implementation (`data_pipeline.py`)**:
+  * **Raw Dataset Tail-Block Label Repair**: Audited contiguous index blocks in `malicious_phish.csv` and discovered a critical label-inversion defect across the final 96,005 rows of the raw benchmark dataset:
+    * Rows `555,186–603,181` (47,996 ISCX phishing URLs such as `cephtex.com/Paypal/Processing.htm` and `nobell.it/.../login.SkyPe.com/...`) were erroneously labeled `"benign"` in the raw CSV.
+    * Rows `603,182–651,190` (48,009 benign DMOZ Open Directory URLs such as `www.sec.gov/edgar.shtml`, `github.com/nvie/gitflow`, and `tools.ietf.org/html/rfc2409`) were erroneously labeled `"phishing"`.
+    * Programmatically repaired these inverted blocks prior to deduplication and splitting, restoring true ground-truth labels (reducing false malicious rates on legitimate tokens like `github` from 89.5% to 10.5% and `guide` from 8.0% to 1.4%).
+  * **Category Filtering (`defacement` Exclusion)**: Excluded `"defacement"` while retaining `"benign": 0`, `"phishing": 1`, and `"malware": 1`. In `malicious_phish.csv`, the `defacement` partition consists of legitimate websites (including 6,000+ `.nl` Dutch domains and standard CMS paths) whose content was defaced rather than malicious phishing domains, which otherwise poisoned country TLDs like `.nl`.
+  * **Training-Only Root-Domain Balancing**: Because benign URLs in `malicious_phish.csv` were predominantly crawled as deep product/article links (e.g., `amazon.com/Book-Title/dp/...`, 8+ tokens), bare 2-token root domains (`amazon.com`, `google.com`) were severely underrepresented in the benign partition. Strictly inside `train_df` (after `train_test_split` to maintain zero data leakage into `val.csv` and `test.csv`), extracted bare hostnames across a 20% sample of both frequent and rare (`[UNK]`) benign URLs along with trusted international domains.
+* **Reference Concepts**:
+  * **Data-Centric AI & Label Noise Auditing**: Model accuracy is upper-bounded by label fidelity; systematically auditing training corpora for inverted or corrupted partitions eliminates systematic false positives.
+  * **Covariate Shift & Length Bias Mitigation**: Preventing neural networks from using input sequence length (token count) or Out-of-Vocabulary (`[UNK]`) status as a spurious proxy for maliciousness.
+* **Applied Mathematics**:
+  * **Empirical Probability Calibration**: Removing aggressive inverse class weights ($w_0 = 1.0, w_1 = 1.0$) after restoring the missing malicious partitions ensures the network's output approximates the true posterior probability:
+    $$\hat{y}(\mathbf{x}) \approx P(y = 1 \mid \mathbf{x})$$
+    rather than an artificially inflated log-odds baseline ($\sigma(\text{bias}) \approx 0.93$) on short or unseen inputs.
+
+---
+
+### 2. Structural Host Tokenization & Spoofing Feature Extraction
+* **Implementation (`train.py` & `app.py`)**:
+  * Upgraded `custom_url_standardize` (and expanded `MAX_TOKENS` from `10,000` to `20,000`) to preserve structural URL hierarchy before stripping punctuation into a flat bag-of-words:
+    1. **Underscore Normalization**: Converted raw underscores (`_`) to spaces first so query/path parameters such as `ref=nav_logo` split cleanly into constituent tokens (`nav`, `logo`).
+    2. **Explicit Spoofing Indicators**: Injected synthetic structural tokens `feat_hyphen_host` when the hostname (before the first `/`, `?`, or `#`) contains a hyphen (e.g., `amazon-prirne.com`) and `feat_deep_sub` when the hostname contains 3 or more dots (e.g., `amazon.de.newssend0.com`).
+    3. **TLD-Independent Registered Host Tokens (`host_<domain>`)**: Transformed clean registered domains at the start of the URL into dedicated `host_<domain>` and `tld_<tld>` tokens (plus `sub_<subdomain>` for single clean subdomains).
+  * **Cache Invalidation on Retraining (`app.py`)**: Passed the model file's modification timestamp (`MODEL_PATH.stat().st_mtime`) into `@st.cache_resource` (`load_trained_model(path, mtime)`) so Streamlit automatically reloads updated `.keras` weights whenever training completes.
+* **Reference Concepts**:
+  * **Feature Disentanglement in Bag-of-Words Architectures**: Standard `multi_hot` vectorization discards token position, conflating a brand name in the registered host (`https://www.amazon.nl`) with the same brand name in a hyphenated spoof (`http://amazon-prirne.com`) or phishing path (`http://evil.com/amazon/login`).
+* **Applied Mathematics**:
+  * **Orthogonal Feature Representation**: By mapping clean registered domains to $\texttt{host\_amazon}$ and leaving spoofed occurrences as bare $\texttt{amazon}$, the two contexts occupy orthogonal coordinates in $\mathbb{R}^{20000}$:
+    $$w_{\texttt{host\_amazon}} < 0 \quad (\text{Benign across } \texttt{.com, .nl, .de, .co.uk}), \qquad w_{\texttt{amazon}} > 0 \quad (\text{Spoofed path / hyphenated host})$$
+    eliminating destructive weight cancellation across international top-level domains.
+
+---
+
+### 3. Quantitative Holdout Evaluation & Two-Tier Behavioral Testing
+* **Implementation (`evaluate.py`)**:
+  * Created a standalone evaluation pipeline executing three complementary verification stages over the isolated holdout split (`test.csv`):
+    1. **Default Threshold Evaluation ($\tau = 0.50$)**: Computes the full classification report (Precision, Recall, F1-score per class), Confusion Matrix ($TN, FP, FN, TP$), and threshold-independent Area Under the ROC Curve (`roc_auc_score`).
+    2. **Decision Threshold Trade-Off Sweep ($\tau \in \{0.20, 0.35, 0.50, 0.65, 0.80\}$)**: Quantifies how shifting $\tau$ trades off False Positives against False Negatives on unseen holdout data, directly validating the human-in-the-loop slider in the Streamlit Proof of Concept.
+    3. **Behavioral Sanity Check ("Golden Test Suite")**: Evaluates 12 curated real-world safe URLs (`amazon.com`, `amazon.nl/ref=nav_logo`, `github.com/.../adoption-guide.md`, `wikipedia.org`, `youtube.com`) and adversarial brand-spoofing URLs (`amazon-prirne.com/login`, `amazon.de.newssend0.com/ap/signin`, `paypal.com-confirm-account-login.tk/webscr`, `appleid.apple.co.uk.verify8.srv-woa1.com/login.php`) to verify Out-of-Distribution (OOD) robustness.
+* **Reference Concepts**:
+  * **In-Distribution Holdout Metrics vs. Behavioral Testing**: High holdout accuracy on a static benchmark does not guarantee robustness against domain shift; pairing holdout metrics with deterministic behavioral test cases catches real-world failure modes early.
+* **Applied Mathematics**:
+  * **F1-Score (Harmonic Mean of Precision and Recall)**:
+    $$F_1 = 2 \cdot \frac{\text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}} = \frac{2\,TP}{2\,TP + FP + FN}$$
+  * **Area Under the ROC Curve (ROC-AUC)**:
+    $$\text{AUC} = \int_{0}^{1} \text{TPR}(\text{FPR}^{-1}(u)) \, du = P\left(\hat{y}(\mathbf{x}_{\text{pos}}) > \hat{y}(\mathbf{x}_{\text{neg}})\right)$$
