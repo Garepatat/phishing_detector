@@ -124,39 +124,59 @@ st.markdown(
     "the decision boundary to balance strict security against false alarms."
 )
 
+# Role / View Mode Switcher (Normal User vs. Security Specialist)
+user_mode = st.radio(
+    label="Select interface mode:",
+    options=["👤 Normal User", "🛡️ Security Specialist (SecOps)"],
+    horizontal=True,
+    help=(
+        "Normal User mode uses a pre-calibrated 0.50 safety threshold for quick checks. "
+        "Security Specialist mode unlocks the decision threshold slider to configure organizational security policies."
+    )
+)
+is_specialist = user_mode == "🛡️ Security Specialist (SecOps)"
+
 user_url = st.text_input(
     label="URL to analyze:",
     placeholder="https://example.com/login",
     help="Enter a complete or partial URL string to test."
 )
 
-# Operational Trade-off threshold slider
-st.subheader("Operational security settings")
-
-threshold = st.slider(
-    label="Decision threshold",
-    min_value=0.10,
-    max_value=0.90,
-    value=0.50,
-    step=0.05,
-    help="Define the cutoff boundary where URLs are classified as threats."
-)
-
-# Visual status indicators explaining the trade-off
-if threshold < 0.40:
-    st.info(
-        "**High Recall Mode (Strict Prevention):** Flags even minor anomalies."
-        "Catches almost all malicious URLs, but legitimate websites may occasionally be blocked (higher false positives)."
+# Operational Trade-off threshold slider (visible only in Security Specialist mode)
+if is_specialist:
+    st.subheader("Operational security settings")
+    st.caption(
+        "Security specialists adjust the decision threshold to configure firewall or email gateway policies: "
+        "lower thresholds catch more attacks (High Recall) for high-security environments, while higher "
+        "thresholds reduce false alarms (High Precision) for general browsing."
     )
-elif threshold > 0.60:
-    st.info(
-        "**High Precision Mode (Low False Alarms):** Blocks only high-confidence threats."
-        "Minimizes false alarms for end users, but subtle phishing attempts might slip through (higher false negatives)."
+
+    threshold = st.slider(
+        label="Decision threshold",
+        min_value=0.10,
+        max_value=0.90,
+        value=0.50,
+        step=0.05,
+        help="Define the cutoff boundary where URLs are classified as threats."
     )
+
+    # Visual status indicators explaining the trade-off
+    if threshold < 0.40:
+        st.info(
+            "**High Recall Mode (Strict Prevention):** Flags even minor anomalies. "
+            "Catches almost all malicious URLs, but legitimate websites may occasionally be blocked (higher false positives)."
+        )
+    elif threshold > 0.60:
+        st.info(
+            "**High Precision Mode (Low False Alarms):** Blocks only high-confidence threats. "
+            "Minimizes false alarms for end users, but subtle phishing attempts might slip through (higher false negatives)."
+        )
+    else:
+        st.info(
+            "**Balanced Mode (Default):** Standard 0.50 cutoff balancing threat detection with daily operational usability."
+        )
 else:
-    st.info(
-        "**Balanced Mode (Default):** Standard 0.50 cutoff balancing threat detection with daily operational usability."
-    )
+    threshold = 0.50
     
 check_button = st.button("Run / Check", type="primary")
 
@@ -172,26 +192,41 @@ if check_button:
 
         st.subheader("Analysis Result")
         
-        col1, col2 = st.columns(2)
-        with col1:
-            st.metric(label="Malicious probability", value=f"{raw_score:.4f}")
-        with col2:
-            st.metric(label="Active cutoff threshold", value=f"{threshold:.2f}")
-        
-        st.write(f"**Raw Model Probability Score:** `{raw_score:.4f}`")
+        if is_specialist:
+            col1, col2 = st.columns(2)
+            with col1:
+                st.metric(label="Malicious probability", value=f"{raw_score:.4f}")
+            with col2:
+                st.metric(label="Active cutoff threshold", value=f"{threshold:.2f}")
+            st.write(f"**Raw Model Probability Score:** `{raw_score:.4f}`")
+        else:
+            st.metric(label="Malicious risk score", value=f"{raw_score * 100:.1f}%")
+
         # Visual confidence progress bar
         st.progress(raw_score)
 
-        # Reactive decision rule based on the slider threshold
+        # Reactive decision rule based on the active threshold
         if raw_score >= threshold:
-            st.error(
-                f"🛑 **[ BLOCKED / PHISHING ]**\n\n"
-                f"The URL risk score of `{raw_score:.4f}` meets or exceeds the `{threshold:.2f}` threshold. "
-                "Access is restricted to prevent security exposure."
-            )
+            if is_specialist:
+                st.error(
+                    f"🛑 **[ BLOCKED / PHISHING ]**\n\n"
+                    f"The URL risk score of `{raw_score:.4f}` meets or exceeds the `{threshold:.2f}` threshold. "
+                    "Access is restricted to prevent security exposure."
+                )
+            else:
+                st.error(
+                    "🛑 **[ BLOCKED / PHISHING ]**\n\n"
+                    "This link shows strong indicators of a phishing or malicious website. Do not open or enter personal credentials."
+                )
         else:
-            st.success(
-                f"✅ **[ ALLOWED / SAFE ]**\n\n"
-                f"The URL risk score of `{raw_score:.4f}` is below the `{threshold:.2f}` threshold. "
-                "The link is classified as safe."
-            )
+            if is_specialist:
+                st.success(
+                    f"✅ **[ ALLOWED / SAFE ]**\n\n"
+                    f"The URL risk score of `{raw_score:.4f}` is below the `{threshold:.2f}` threshold. "
+                    "The link is classified as safe."
+                )
+            else:
+                st.success(
+                    "✅ **[ ALLOWED / SAFE ]**\n\n"
+                    "No significant phishing indicators were detected. This link appears safe to visit."
+                )

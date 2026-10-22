@@ -205,6 +205,26 @@ Created [`evaluate.py`] in `docs/Andy/src/` with:
 
 ---
 
+## Log Entry 9 — 22/10/2026: Peer Feedback Integration & Role-Based UI Mode Switcher (`app.py`)
+
+### 1. Feedback & Problem Statement
+During peer review, my group noted that the purpose of the **Decision threshold** slider (`0.10`–`0.90`) was not immediately obvious to everyday users who only want to know whether a link is safe or malicious, and suggested making the threshold slider an optional view for security specialists and users.
+
+### 2. Analysis & Alignment with Exploration Plan
+* In [`Exploration_plan.md`], the artefact targets two distinct audiences: **Everyday users** (who need a clear, trustworthy safety verdict without mathematical tuning) and **IT Security Operations (SecOps) / System Administrators** (who calibrate decision thresholds to trade off Recall vs. Precision across organizational policies).
+* Presenting SecOps controls by default to general users added unnecessary cognitive load and obscured why threshold tuning is a specialized administrative control.
+
+### 3. Solution & Implementation
+Updated [`app.py`] to include a top-level **Interface Mode Switcher** (`st.radio`):
+1. **`👤 Normal User` Mode (Default)**:
+   * Hides the threshold slider and automatically applies the standard balanced cutoff ($\tau = 0.50$).
+   * Displays a clean percentage risk score (`Malicious risk score`), confidence bar, and plain-language safety guidance.
+2. **`🛡️ Security Specialist (SecOps)` Mode**:
+   * Reveals the **Operational security settings** section with explicit context on how SecOps teams use threshold tuning for firewall and email gateway policies.
+   * Exposes the interactive **Decision threshold** slider ($\tau \in [0.10, 0.90]$), operational regime callouts (`High Recall`, `Balanced`, `High Precision`), and raw probability vs. active cutoff metrics.
+
+---
+
 ## Summary of Key Lessons Learned
 
 | Topic | Key Takeaway |
@@ -217,3 +237,4 @@ Created [`evaluate.py`] in `docs/Andy/src/` with:
 | **Benchmark Label Auditing** | Public benchmark datasets can contain severe label corruption (nearly 96,000 inverted rows in `malicious_phish.csv`). Always inspect contiguous label blocks and sample edge cases. |
 | **Structural Feature Disentanglement** | Flat bag-of-words conflates host domains with paths and hyphenated spoofs. Extracting TLD-independent `host_<domain>` tokens cleanly separates legitimate brands from spoofs across international TLDs. |
 | **Two-Tier Evaluation** | Combine statistical holdout evaluation (`test.csv` ROC-AUC & threshold sweeps) with a deterministic behavioral "Golden Test Suite" to verify Out-of-Distribution reliability. |
+| **Progressive Disclosure in AI UX** | Tailor AI explainability and control to the user's role: provide simple, actionable verdicts for everyday users while unlocking threshold calibration for security specialists. |

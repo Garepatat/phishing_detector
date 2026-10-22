@@ -149,3 +149,32 @@
     $$F_1 = 2 \cdot \frac{\text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}} = \frac{2\,TP}{2\,TP + FP + FN}$$
   * **Area Under the ROC Curve (ROC-AUC)**:
     $$\text{AUC} = \int_{0}^{1} \text{TPR}(\text{FPR}^{-1}(u)) \, du = P\left(\hat{y}(\mathbf{x}_{\text{pos}}) > \hat{y}(\mathbf{x}_{\text{neg}})\right)$$
+
+---
+
+## 22/10: Role-Based Interface Adaptation (Normal User vs. Security Specialist Mode)
+
+### 1. Progressive Disclosure & Dual-Audience UX Architecture
+* **Implementation (`app.py`)**:
+  * Incorporated peer/stakeholder feedback indicating that non-technical users did not immediately grasp why a manual decision threshold slider was exposed during routine link checks.
+  * Added a horizontal role selector (`st.radio`) switching between two tailored operational views aligned with the two target personas defined in `Exploration_plan.md`:
+    1. **`👤 Normal User` Mode (Default)**:
+       * Abstracts away threshold calibration and locks the classification cutoff to the balanced baseline ($\tau = 0.50$).
+       * Presents a streamlined, cognitive-load-free summary: a single percentage risk indicator (`Malicious risk score`), confidence bar, and actionable plain-language guidance (`ALLOWED / SAFE` vs. `BLOCKED / PHISHING`).
+    2. **`🛡️ Security Specialist (SecOps)` Mode**:
+       * Unlocks the **Operational security settings** panel, contextualizing *why* security engineers tune $\tau \in [0.10, 0.90]$ when configuring email gateways or corporate firewall policies.
+       * Displays the interactive **Decision threshold** slider, operational regime callouts (`High Recall Mode`, `Balanced Mode`, `High Precision Mode`), and side-by-side raw probability ($\hat{y}$) vs. active cutoff ($\tau$) metrics.
+* **Reference Concepts**:
+  * **Progressive Disclosure in Human-Centered AI**: Exposing only essential safety verdicts to everyday users while making underlying decision boundaries and Precision/Recall controls accessible on demand for domain experts.
+  * **Human-in-the-Loop Governance**: Matching the level of algorithmic control and interpretability to the user's operational responsibility.
+* **Applied Mathematics**:
+  * **Mode-Conditioned Decision Rule**:
+    $$\tau_{\text{active}} = \begin{cases} 0.50, & \text{if Mode} = \text{Normal User} \\ \tau_{\text{slider}} \in [0.10, 0.90], & \text{if Mode} = \text{Security Specialist} \end{cases}, \qquad \text{Verdict}(\mathbf{x}) = \mathbb{I}\!\left(\hat{y}(\mathbf{x}) \ge \tau_{\text{active}}\right)$$
+
+---
+
+### commands
+* `python docs/Andy/src/data_pipeline.py`: Generate train/valuate/test splits
+* `python docs/Andy/src/train.py`: (re)train the model
+* `python docs/Andy/src/evaluate.py`: Run the holdout + threshold + behavioral evaluation suite
+* `streamlit docs/Andysrc/app.py`: run the website via streamlit
