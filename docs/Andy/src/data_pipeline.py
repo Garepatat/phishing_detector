@@ -21,6 +21,16 @@ LABEL_COL = "type"
 
 print(f"Initial row count: {len(df)}")
 
+# 2b. Repair known label-inversion corruption in Kaggle malicious_phish.csv tail blocks:
+# In the raw Kaggle CSV, rows 555,186..603,181 (47,996 ISCX phishing URLs such as
+# 'cephtex.com/Paypal/Processing.htm') were mislabeled as 'benign', while rows
+# 603,182..651,190 (48,009 benign DMOZ directory URLs such as 'www.sec.gov/edgar.shtml'
+# and 'github.com/nvie/gitflow') were mislabeled as 'phishing'.
+if len(df) >= 651191:
+    print("Repairing inverted labels in raw dataset tail blocks (rows 555186..651190)...")
+    df.loc[555186:603181, LABEL_COL] = "phishing"
+    df.loc[603182:651190, LABEL_COL] = "benign"
+
 # 3. Clean missing values and drop duplicates
 df = df[[TEXT_COL, LABEL_COL]].dropna()
 df = df.drop_duplicates(subset=[TEXT_COL])
@@ -30,13 +40,16 @@ print(f"Row count after removing missing values & duplicates: {len(df)}")
 df = df[~df[TEXT_COL].astype(str).str.contains(r'[\x00-\x1f\x7f-\x9f]', regex=True)]    
 
 # 4. Standardize labels into binary integers (0 = Benign, 1 = Malicious)
-# Adjust the mapping values to match the raw strings in the dataset
+# Note: 'defacement' is excluded because it consists of legitimate websites (including
+# 6,000+ normal .nl domains and standard CMS paths) whose page content was defaced,
+# which otherwise poisons legitimate country TLDs (.nl, .de) and normal path words.
 label_mapping = {
     "benign": 0,
     "good": 0,
     "ham": 0,
     "malicious": 1,
     "phishing": 1,
+    "malware": 1,
     "spam": 1,
 }
 
@@ -70,6 +83,59 @@ val_df, test_df = train_test_split(
     test_size=0.5,
     random_state=42,
     stratify=temp_df[LABEL_COL]
+)
+
+# 6b. Mitigate dataset length/homepage bias strictly inside the training split
+# Because benign URLs in malicious_phish.csv are predominantly long deep-links
+# (e.g. 'amazon.com/Book-Title/dp/123'), bare root domains ('amazon.com')—including
+# rare benign domains that map to [UNK]—are underrepresented as short benign samples.
+# We sample 20% of all benign training URLs (both common and rare/OOV hosts) and add
+# their bare hostnames as benign examples so neither short URLs nor [UNK] hosts
+# default to a high malicious prior.
+benign_train = train_df[train_df[LABEL_COL] == 0]
+benign_hosts = (
+    benign_train[TEXT_COL]
+    .astype(str)
+    .str.lower()
+    .str.replace(r"^https?:\/\/", "", regex=True)
+    .str.replace(r"^www\.", "", regex=True)
+    .str.split(r"[\/\?\#]")
+    .str[0]
+)
+mal_hosts = set(
+    train_df[train_df[LABEL_COL] == 1][TEXT_COL]
+    .astype(str)
+    .str.lower()
+    .str.replace(r"^https?:\/\/", "", regex=True)
+    .str.replace(r"^www\.", "", regex=True)
+    .str.split(r"[\/\?\#]")
+    .str[0]
+)
+clean_benign_hosts = benign_hosts[~benign_hosts.isin(mal_hosts)]
+benign_roots_df = pd.DataFrame({
+    TEXT_COL: clean_benign_hosts.sample(frac=0.20, random_state=42),
+    LABEL_COL: 0
+})
+
+# Also ensure major global domains (across international TLDs and common paths) have
+# explicit benign representation in the training split
+trusted_samples = [
+    "amazon.com", "amazon.nl", "amazon.co.uk", "amazon.de", "amazon.fr",
+    "amazon.nl/ref=nav_logo", "amazon.com/ref=nav_logo",
+    "google.com", "google.nl", "youtube.com", "microsoft.com", "apple.com",
+    "paypal.com", "github.com", "github.com/explore", "wikipedia.org",
+    "facebook.com", "instagram.com", "linkedin.com", "netflix.com", "reddit.com",
+    "office.com", "live.com", "yahoo.com", "ebay.com", "imdb.com"
+]
+trusted_roots_df = pd.DataFrame({
+    TEXT_COL: trusted_samples * 50,
+    LABEL_COL: 0
+})
+
+train_df = (
+    pd.concat([train_df, benign_roots_df, trusted_roots_df], ignore_index=True)
+    .sample(frac=1.0, random_state=42)
+    .reset_index(drop=True)
 )
 
 # 7. Save partitioned sets to eliminate data leakage
