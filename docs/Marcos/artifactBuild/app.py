@@ -6,6 +6,7 @@ from plotly.subplots import make_subplots
 
 # Import backend math logic
 from math_engine import LANDSCAPES, OPTIMIZERS
+from explanations import EXAMPLES, render_how_it_works
 
 # Set page config for Streamlit layout
 st.set_page_config(page_title="3D Gradient Descent Visualizer", layout="wide")
@@ -16,6 +17,11 @@ st.title("Interactive 3D Loss Landscape & Gradient Descent")
 st.markdown("<style>[data-testid='stHeader'] {background: transparent;}</style>",
             unsafe_allow_html=True)
 
+# Two tabs: the interactive visualizer and the explanations of the concepts behind it
+visualizer_tab, explanations_tab = st.tabs(["Visualizer", "How it works"])
+with explanations_tab:
+    render_how_it_works()
+
 # Colors and marker symbols used to tell the optimizers apart on the graph
 OPTIMIZER_STYLES = {
     "SGD": dict(color="#FFA421", symbol="circle"),
@@ -23,15 +29,48 @@ OPTIMIZER_STYLES = {
     "Adam": dict(color="#21C354", symbol="diamond"),
 }
 
-# Keys of every sidebar widget, used by the reset button to go back to the default values
-CONTROL_KEYS = ["landscape", "w1_start", "w2_start", "iterations", "optimizers",
-                "sgd_lr", "mom_lr", "mom_beta", "adam_lr", "adam_b1", "adam_b2"]
+# Default value of every sidebar control (the keys are the widget keys).
+# The widgets read their value from st.session_state, so the reset button and the examples
+# only have to change these values.
+DEFAULTS = {
+    "landscape": list(LANDSCAPES.keys())[0],
+    "w1_start": -1.0,
+    "w2_start": 1.0,
+    "iterations": 40,
+    "optimizers": list(OPTIMIZERS.keys()),
+    "sgd_lr": 0.5,
+    "mom_lr": 0.1,
+    "mom_beta": 0.9,
+    "adam_lr": 0.05,
+    "adam_b1": 0.9,
+    "adam_b2": 0.999,
+}
+for key, value in DEFAULTS.items():
+    st.session_state.setdefault(key, value)
 
 
 def reset_controls():
-    # Removing the stored values makes every widget start again from its default value
-    for key in CONTROL_KEYS:
-        st.session_state.pop(key, None)
+    st.session_state.update(DEFAULTS)
+    clear_example()
+
+
+def load_example():
+    # Start from the defaults and change only the controls used by the example
+    name = st.session_state["example_choice"]
+    st.session_state.update(DEFAULTS)
+    st.session_state.update(EXAMPLES[name]["settings"])
+    st.session_state["active_example"] = name
+
+
+def clear_example():
+    # Once the user changes the settings, the example explanation no longer applies
+    st.session_state.pop("active_example", None)
+
+
+# Ready-made examples that show typical optimizer behaviours with one click
+st.sidebar.header("Examples")
+st.sidebar.selectbox("Choose an example", list(EXAMPLES.keys()), key="example_choice")
+st.sidebar.button("Load example", on_click=load_example, width="stretch")
 
 
 # Sidebar Controls
@@ -44,13 +83,13 @@ with st.sidebar.form("controls"):
 
     st.header("2. Initial Position & Iterations")
     # Shared settings: every optimizer starts at the same point and runs the same number of steps
-    w1_start = st.slider("Starting Weight 1 (w1)", -2.0, 2.0, -1.0, 0.05, key="w1_start")
-    w2_start = st.slider("Starting Weight 2 (w2)", -2.0, 2.0, 1.0, 0.05, key="w2_start")
-    iterations = st.slider("Iterations (Epochs)", 5, 100, 40, 5, key="iterations")
+    w1_start = st.slider("Starting Weight 1 (w1)", -2.0, 2.0, step=0.05, key="w1_start")
+    w2_start = st.slider("Starting Weight 2 (w2)", -2.0, 2.0, step=0.05, key="w2_start")
+    iterations = st.slider("Iterations (Epochs)", 5, 100, step=5, key="iterations")
 
     st.header("3. Optimizers")
     selected_optimizers = st.multiselect("Optimizers to compare", list(OPTIMIZERS.keys()),
-                                         default=list(OPTIMIZERS.keys()), key="optimizers")
+                                         key="optimizers")
 
     # Hyperparameters of each optimizer
     # Adam's step size does not depend on how steep the terrain is, so it needs a smaller η.
@@ -62,27 +101,32 @@ with st.sidebar.form("controls"):
     }
     with st.expander("SGD hyperparameters"):
         optimizer_params["SGD"]["learning_rate"] = st.slider(
-            "Learning Rate (η)", 0.01, 10.0, 0.5, 0.01, key="sgd_lr")
+            "Learning Rate (η)", 0.01, 10.0, step=0.01, key="sgd_lr")
     with st.expander("Momentum hyperparameters"):
         optimizer_params["Momentum"]["learning_rate"] = st.slider(
-            "Learning Rate (η)", 0.01, 10.0, 0.1, 0.01, key="mom_lr")
+            "Learning Rate (η)", 0.01, 10.0, step=0.01, key="mom_lr")
         optimizer_params["Momentum"]["momentum"] = st.slider(
-            "Momentum (β)", 0.0, 0.99, 0.9, 0.01, key="mom_beta")
+            "Momentum (β)", 0.0, 0.99, step=0.01, key="mom_beta")
     with st.expander("Adam hyperparameters"):
         optimizer_params["Adam"]["learning_rate"] = st.slider(
-            "Learning Rate (η)", 0.001, 1.0, 0.05, 0.001, key="adam_lr")
+            "Learning Rate (η)", 0.001, 1.0, step=0.001, key="adam_lr")
         optimizer_params["Adam"]["beta1"] = st.slider(
-            "β1 (1st moment decay)", 0.0, 0.99, 0.9, 0.01, key="adam_b1")
+            "β1 (1st moment decay)", 0.0, 0.99, step=0.01, key="adam_b1")
         optimizer_params["Adam"]["beta2"] = st.slider(
-            "β2 (2nd moment decay)", 0.9, 0.9999, 0.999, 0.0001, format="%.4f", key="adam_b2")
+            "β2 (2nd moment decay)", 0.9, 0.9999, step=0.0001, format="%.4f", key="adam_b2")
 
-    st.form_submit_button("Apply", type="primary")
+    st.form_submit_button("Apply", type="primary", on_click=clear_example)
 
 st.sidebar.button("Reset to defaults", on_click=reset_controls)
 
 if not selected_optimizers:
-    st.info("Select at least one optimizer in the sidebar and press Apply to start the simulation.")
+    visualizer_tab.info("Select at least one optimizer in the sidebar and press Apply to start the simulation.")
     st.stop()
+
+# Explanation of the example that is loaded: what to look at in the graphs
+if "active_example" in st.session_state:
+    name = st.session_state["active_example"]
+    visualizer_tab.info(f"**Example: {name}**\n\n{EXAMPLES[name]['text']}")
 
 
 # Execute Optimization Loops
@@ -102,13 +146,13 @@ for name, (path_w1, path_w2, path_loss) in runs.items():
         diverged[name] = len(path_loss) - 1
         # Every landscape has a minimum, so the only way to diverge is a learning rate that is too
         # high: every step overshoots the minimum and lands higher than before
-        st.error(f"**{name} diverged at step {diverged[name]}**: the learning rate (η) is too high. "
+        visualizer_tab.error(f"**{name} diverged at step {diverged[name]}**: the learning rate (η) is too high. "
                  f"Each step overshoots the minimum and lands higher than before, so the weights "
                  f"grow until they explode. Try a smaller η.")
 
 
 # Comparison table with the final result of each optimizer
-st.subheader("Optimizer comparison")
+visualizer_tab.subheader("Optimizer comparison")
 comparison_rows = []
 for name, (path_w1, path_w2, path_loss) in runs.items():
     best_step = int(np.nanargmin(path_loss))
@@ -120,7 +164,7 @@ for name, (path_w1, path_w2, path_loss) in runs.items():
         "Lowest Loss": round(path_loss[best_step], 4),
         "Reached at step": best_step,
     })
-st.dataframe(comparison_rows, hide_index=True, width="stretch")
+visualizer_tab.dataframe(comparison_rows, hide_index=True, width="stretch")
 
 
 # Creates the grid & computes mesh values
@@ -282,5 +326,6 @@ html = build_figure().to_html(
 
 html = "<style>html,body{margin:0;padding:0;background:transparent;}</style>" + html
 
-components.html(html, height=FIGURE_HEIGHT + 10, scrolling=False)
+with visualizer_tab:
+    components.html(html, height=FIGURE_HEIGHT + 10, scrolling=False)
 
