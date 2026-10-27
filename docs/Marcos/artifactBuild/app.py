@@ -11,6 +11,11 @@ from math_engine import LANDSCAPES, OPTIMIZERS
 st.set_page_config(page_title="3D Gradient Descent Visualizer", layout="wide")
 st.title("Interactive 3D Loss Landscape & Gradient Descent")
 
+# Chrome stops drawing the 3D graph when it scrolls under Streamlit's top bar (it wrongly treats
+# the solid bar as covering the whole graph). A transparent top bar avoids that bug.
+st.markdown("<style>[data-testid='stHeader'] {background: transparent;}</style>",
+            unsafe_allow_html=True)
+
 # Colors and marker symbols used to tell the optimizers apart on the graph
 OPTIMIZER_STYLES = {
     "SGD": dict(color="#FFA421", symbol="circle"),
@@ -224,7 +229,8 @@ def build_figure():
             zaxis=dict(title="Loss", range=z_range, **axis_style),
             bgcolor=transparent,
         ),
-        sliders=[dict(active=0, pad={'t': 50}, steps=steps,
+        # pad 'b' keeps space under the slider so its step numbers are not cut off
+        sliders=[dict(active=0, pad={'t': 50, 'b': 20}, steps=steps,
                       font=dict(color=text_color),
                       currentvalue=dict(prefix="Step: ", font=dict(color=text_color)))],
         legend=dict(font=dict(color=text_color), orientation="h", x=0, y=1.1),
@@ -257,13 +263,20 @@ function restoreCamera() {
 }
 gd.on('plotly_sliderchange', restoreCamera);
 gd.on('plotly_restyle', restoreCamera);
+
+// The 3D canvas captures the mouse wheel, so the page could not be scrolled while the
+// mouse was over the graph. Stopping the event before it reaches the canvas lets the
+// browser scroll the page as usual.
+gd.addEventListener('wheel', function(e) { e.stopPropagation(); }, true);
 """
 
 html = build_figure().to_html(
     full_html=False,
     include_plotlyjs="cdn",
     post_script=KEEP_CAMERA_JS,
-    config={"responsive": True},
+    # scrollZoom off: scrolling over the graph scrolls the page instead of zooming the graph away
+    # (zoom is still available with the zoom tool in the graph toolbar)
+    config={"responsive": True, "scrollZoom": False},
     default_height=f"{FIGURE_HEIGHT}px",
 )
 
