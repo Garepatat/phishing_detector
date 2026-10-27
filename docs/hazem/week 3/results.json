@@ -1,0 +1,142 @@
+{
+  "epochs": {
+    "epochs": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "train_accuracy": [
+      0.7561777830123901,
+      0.8979555567105612,
+      0.9313777685165405,
+      0.9522888859113058,
+      0.966955562432607,
+      0.976111094156901,
+      0.9846444527308146,
+      0.990577757358551,
+      0.9940222104390463,
+      0.9964444637298584
+    ],
+    "val_accuracy": [
+      0.8521333535512289,
+      0.8848333358764648,
+      0.8904333313306173,
+      0.8873999913533529,
+      0.8844666679700216,
+      0.8813333312670389,
+      0.880299985408783,
+      0.8785333434740702,
+      0.8767666816711426,
+      0.8758333126703898
+    ],
+    "train_loss": [
+      0.5754899978637695,
+      0.3196118076642354,
+      0.20827784140904745,
+      0.15327858924865723,
+      0.11649305621782939,
+      0.09132835020621617,
+      0.07014784713586171,
+      0.05289541557431221,
+      0.040648285299539566,
+      0.030838600049416225
+    ],
+    "val_loss": [
+      0.42808913191159564,
+      0.3028681476910909,
+      0.27722011009852093,
+      0.2808671792348226,
+      0.2960098087787628,
+      0.3179133137067159,
+      0.33855440219243366,
+      0.36332417527834576,
+      0.39078718423843384,
+      0.417860080798467
+    ],
+    "best_epochs": 3,
+    "test_accuracy": {
+      "3": {
+        "mean": 0.8853600223859152,
+        "runs": [
+          0.8857200145721436,
+          0.885200023651123,
+          0.8851600289344788
+        ]
+      },
+      "4": {
+        "mean": 0.8801866769790649,
+        "runs": [
+          0.8808000087738037,
+          0.8808000087738037,
+          0.8789600133895874
+        ]
+      },
+      "5": {
+        "mean": 0.8737199902534485,
+        "runs": [
+          0.8733599781990051,
+          0.8733599781990051,
+          0.8744400143623352
+        ]
+      }
+    }
+  },
+  "methods": [
+    {
+      "name": "Always say 'positive'",
+      "kind": "Baseline",
+      "explanation": "Ignores the review completely. Any real method must beat this.",
+      "accuracy": 0.5,
+      "train_seconds": 0
+    },
+    {
+      "name": "Word list (count good vs bad words)",
+      "kind": "Rules, no learning",
+      "explanation": "A hand-made list of 17 positive and 17 negative words. More positive words = positive review.",
+      "accuracy": 0.70236,
+      "train_seconds": 0.0
+    },
+    {
+      "name": "Naive Bayes",
+      "kind": "Classic machine learning",
+      "explanation": "Counts for every word how often it appears in positive and negative reviews, and combines those odds.",
+      "accuracy": 0.84044,
+      "train_seconds": 13.0
+    },
+    {
+      "name": "Logistic regression",
+      "kind": "Classic machine learning",
+      "explanation": "One weight per word, then add everything up. Like a neural network with only 1 neuron.",
+      "accuracy": 0.88116,
+      "train_seconds": 13.8
+    },
+    {
+      "name": "My neural network (3 epochs)",
+      "kind": "Deep learning",
+      "explanation": "2 hidden layers of 16 neurons. Can learn combinations of words.",
+      "accuracy": 0.8853600223859152,
+      "train_seconds": null
+    },
+    {
+      "name": "My neural network (4 epochs)",
+      "kind": "Deep learning",
+      "explanation": "2 hidden layers of 16 neurons. Can learn combinations of words.",
+      "accuracy": 0.8801866769790649,
+      "train_seconds": null
+    },
+    {
+      "name": "My neural network (5 epochs)",
+      "kind": "Deep learning",
+      "explanation": "2 hidden layers of 16 neurons. Can learn combinations of words.",
+      "accuracy": 0.8737199902534485,
+      "train_seconds": null
+    }
+  ]
+}
