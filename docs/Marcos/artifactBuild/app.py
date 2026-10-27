@@ -312,6 +312,43 @@ gd.on('plotly_restyle', restoreCamera);
 // mouse was over the graph. Stopping the event before it reaches the canvas lets the
 // browser scroll the page as usual.
 gd.addEventListener('wheel', function(e) { e.stopPropagation(); }, true);
+
+// Follow Streamlit's light/dark theme. The colors are chosen in Python when the page loads,
+// so switching the theme afterwards would leave dark text on a dark page (or the opposite).
+// Every half second we check the page background and recolor the graph if it changed.
+var currentText = null;
+function applyTheme() {
+    var app = window.parent.document.querySelector('[data-testid="stApp"]');
+    if (!app) { return; }
+    var rgb = window.parent.getComputedStyle(app).backgroundColor.match(/\\d+/g).map(Number);
+    var dark = (rgb[0] + rgb[1] + rgb[2]) / 3 < 128;
+    var text = dark ? '#FAFAFA' : '#31333F';
+    var grid = dark ? 'rgba(250,250,250,0.15)' : 'rgba(49,51,63,0.15)';
+    if (text === currentText) { return; }
+    currentText = text;
+
+    var update = {'font.color': text, 'legend.font.color': text,
+                  'sliders[0].font.color': text, 'sliders[0].currentvalue.font.color': text};
+    ['xaxis', 'yaxis', 'scene.xaxis', 'scene.yaxis', 'scene.zaxis'].forEach(function(axis) {
+        update[axis + '.color'] = text;
+        update[axis + '.gridcolor'] = grid;
+        update[axis + '.zerolinecolor'] = grid;
+    });
+    (gd.layout.annotations || []).forEach(function(_, i) {
+        update['annotations[' + i + '].font.color'] = text;
+    });
+    Plotly.relayout(gd, update);
+
+    // Start point and the outline of the position markers use the text color too
+    gd.data.forEach(function(trace, i) {
+        if (trace.name === 'Start') { Plotly.restyle(gd, {'marker.color': text}, [i]); }
+        else if (trace.marker && trace.marker.line && trace.marker.line.color) {
+            Plotly.restyle(gd, {'marker.line.color': text}, [i]);
+        }
+    });
+}
+applyTheme();
+setInterval(applyTheme, 500);
 """
 
 html = build_figure().to_html(
