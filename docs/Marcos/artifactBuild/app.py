@@ -2,6 +2,7 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
+from plotly.subplots import make_subplots
 
 # Import backend math logic
 from math_engine import LANDSCAPES, OPTIMIZERS
@@ -10,28 +11,6 @@ from math_engine import LANDSCAPES, OPTIMIZERS
 st.set_page_config(page_title="3D Gradient Descent Visualizer", layout="wide")
 st.title("Interactive 3D Loss Landscape & Gradient Descent")
 
-# Sidebar Controls
-st.sidebar.header("1. Select Landscape")
-selected_landscape_name = st.sidebar.selectbox(
-    "Loss Landscape",
-    list(LANDSCAPES.keys())
-)
-selected_loss_fn = LANDSCAPES[selected_landscape_name]
-
-st.sidebar.header("2. Initial Position & Iterations")
-
-# Shared settings: every optimizer starts at the same point and runs the same number of steps
-w1_start = st.sidebar.slider("Starting Weight 1 (w1)", -2.0, 2.0, -1.0, 0.05)
-w2_start = st.sidebar.slider("Starting Weight 2 (w2)", -2.0, 2.0, 1.0, 0.05)
-iterations = st.sidebar.slider("Iterations (Epochs)", 5, 100, 40, 5)
-
-st.sidebar.header("3. Optimizers")
-selected_optimizers = st.sidebar.multiselect(
-    "Optimizers to compare",
-    list(OPTIMIZERS.keys()),
-    default=list(OPTIMIZERS.keys())
-)
-
 # Colors and marker symbols used to tell the optimizers apart on the graph
 OPTIMIZER_STYLES = {
     "SGD": dict(color="#FFA421", symbol="circle"),
@@ -39,27 +18,65 @@ OPTIMIZER_STYLES = {
     "Adam": dict(color="#21C354", symbol="diamond"),
 }
 
-# Hyperparameters of each optimizer
-# Adam's step size does not depend on how steep the terrain is, so it needs a smaller η
-optimizer_params = {}
-for name in selected_optimizers:
-    with st.sidebar.expander(f"{name} hyperparameters", expanded=False):
-        if name == "SGD":
-            optimizer_params[name] = dict(
-                learning_rate=st.slider("Learning Rate (η)", 0.001, 1.000, 0.500, 0.005, key="sgd_lr"))
-        elif name == "Momentum":
-            optimizer_params[name] = dict(
-                learning_rate=st.slider("Learning Rate (η)", 0.001, 1.000, 0.100, 0.005, key="mom_lr"),
-                momentum=st.slider("Momentum (β)", 0.0, 0.99, 0.9, 0.01, key="mom_beta"))
-        elif name == "Adam":
-            optimizer_params[name] = dict(
-                learning_rate=st.slider("Learning Rate (η)", 0.001, 0.500, 0.050, 0.001, key="adam_lr"),
-                beta1=st.slider("β1 (1st moment decay)", 0.0, 0.99, 0.9, 0.01, key="adam_b1"),
-                beta2=st.slider("β2 (2nd moment decay)", 0.9, 0.9999, 0.999, 0.0001,
-                                format="%.4f", key="adam_b2"))
+# Keys of every sidebar widget, used by the reset button to go back to the default values
+CONTROL_KEYS = ["landscape", "w1_start", "w2_start", "iterations", "optimizers",
+                "sgd_lr", "mom_lr", "mom_beta", "adam_lr", "adam_b1", "adam_b2"]
+
+
+def reset_controls():
+    # Removing the stored values makes every widget start again from its default value
+    for key in CONTROL_KEYS:
+        st.session_state.pop(key, None)
+
+
+# Sidebar Controls
+# All the controls are inside a form: changing a slider does not update the graph,
+# the simulation only runs again when the user presses "Apply"
+with st.sidebar.form("controls"):
+    st.header("1. Select Landscape")
+    selected_landscape_name = st.selectbox("Loss Landscape", list(LANDSCAPES.keys()), key="landscape")
+    selected_loss_fn = LANDSCAPES[selected_landscape_name]
+
+    st.header("2. Initial Position & Iterations")
+    # Shared settings: every optimizer starts at the same point and runs the same number of steps
+    w1_start = st.slider("Starting Weight 1 (w1)", -2.0, 2.0, -1.0, 0.05, key="w1_start")
+    w2_start = st.slider("Starting Weight 2 (w2)", -2.0, 2.0, 1.0, 0.05, key="w2_start")
+    iterations = st.slider("Iterations (Epochs)", 5, 100, 40, 5, key="iterations")
+
+    st.header("3. Optimizers")
+    selected_optimizers = st.multiselect("Optimizers to compare", list(OPTIMIZERS.keys()),
+                                         default=list(OPTIMIZERS.keys()), key="optimizers")
+
+    # Hyperparameters of each optimizer
+    # Adam's step size does not depend on how steep the terrain is, so it needs a smaller η.
+    # SGD and Momentum allow a very high η so the user can see what happens when it diverges.
+    optimizer_params = {
+        "SGD": dict(),
+        "Momentum": dict(),
+        "Adam": dict(),
+    }
+    with st.expander("SGD hyperparameters"):
+        optimizer_params["SGD"]["learning_rate"] = st.slider(
+            "Learning Rate (η)", 0.01, 10.0, 0.5, 0.01, key="sgd_lr")
+    with st.expander("Momentum hyperparameters"):
+        optimizer_params["Momentum"]["learning_rate"] = st.slider(
+            "Learning Rate (η)", 0.01, 10.0, 0.1, 0.01, key="mom_lr")
+        optimizer_params["Momentum"]["momentum"] = st.slider(
+            "Momentum (β)", 0.0, 0.99, 0.9, 0.01, key="mom_beta")
+    with st.expander("Adam hyperparameters"):
+        optimizer_params["Adam"]["learning_rate"] = st.slider(
+            "Learning Rate (η)", 0.001, 1.0, 0.05, 0.001, key="adam_lr")
+        optimizer_params["Adam"]["beta1"] = st.slider(
+            "β1 (1st moment decay)", 0.0, 0.99, 0.9, 0.01, key="adam_b1")
+        optimizer_params["Adam"]["beta2"] = st.slider(
+            "β2 (2nd moment decay)", 0.9, 0.9999, 0.999, 0.0001, format="%.4f", key="adam_b2")
+
+    st.form_submit_button("Apply", type="primary")
+
+st.sidebar.button("Reset to defaults", on_click=reset_controls)
 
 if not selected_optimizers:
-    st.info("Select at least one optimizer in the sidebar to start the simulation.")
+    st.info("Select at least one optimizer in the sidebar and press Apply to start the simulation.")
     st.stop()
 
 
@@ -72,11 +89,24 @@ runs = {
 }
 
 
+# Numerical stability warnings
+# A path shorter than iterations + 1 means the optimizer was stopped because it diverged
+diverged = {}
+for name, (path_w1, path_w2, path_loss) in runs.items():
+    if len(path_loss) < iterations + 1:
+        diverged[name] = len(path_loss) - 1
+        # Every landscape has a minimum, so the only way to diverge is a learning rate that is too
+        # high: every step overshoots the minimum and lands higher than before
+        st.error(f"**{name} diverged at step {diverged[name]}**: the learning rate (η) is too high. "
+                 f"Each step overshoots the minimum and lands higher than before, so the weights "
+                 f"grow until they explode. Try a smaller η.")
+
+
 # Comparison table with the final result of each optimizer
 st.subheader("Optimizer comparison")
 comparison_rows = []
 for name, (path_w1, path_w2, path_loss) in runs.items():
-    best_step = int(np.argmin(path_loss))
+    best_step = int(np.nanargmin(path_loss))
     comparison_rows.append({
         "Optimizer": name,
         "Final w1": round(path_w1[-1], 4),
@@ -122,40 +152,61 @@ text_color = "#FAFAFA" if is_dark else "#31333F"
 grid_color = "rgba(250,250,250,0.15)" if is_dark else "rgba(49,51,63,0.15)"
 transparent = "rgba(0,0,0,0)"
 
+FIGURE_HEIGHT = 620
+
 
 def build_figure():
-    # Each optimizer adds two traces (path + current position) after the surface and start point
-    traces = [base_surface, go.Scatter3d(
+    # Left: 3D weight trajectory. Right: 2D loss vs epochs curve.
+    # Both live in the same figure so a single step slider moves them together.
+    fig = make_subplots(rows=1, cols=2, column_widths=[0.6, 0.4],
+                        specs=[[{"type": "scene"}, {"type": "xy"}]],
+                        subplot_titles=("Weight trajectory on the loss landscape", "Loss vs Epochs"),
+                        horizontal_spacing=0.06)
+
+    fig.add_trace(base_surface, row=1, col=1)
+    fig.add_trace(go.Scatter3d(
         x=[w1_start], y=[w2_start], z=[selected_loss_fn(w1_start, w2_start)],
         mode='markers', marker=dict(size=10, color=text_color),
-        name='Start')]
-    animated_indices = []
+        name='Start'), row=1, col=1)
 
+    # Each optimizer adds four traces that move with the slider:
+    # 3D path, 3D current position, 2D loss curve, 2D current loss
+    animated_indices = []
     for name, (path_w1, path_w2, path_loss) in runs.items():
         style = OPTIMIZER_STYLES[name]
-        traces.append(go.Scatter3d(
+        fig.add_trace(go.Scatter3d(
             x=[path_w1[0]], y=[path_w2[0]], z=[path_loss[0]],
             mode='lines+markers', line=dict(color=style["color"], width=5),
             marker=dict(size=3, color=style["color"]),
-            name=f'{name} Path', legendgroup=name))
-        traces.append(go.Scatter3d(
+            name=name, legendgroup=name), row=1, col=1)
+        fig.add_trace(go.Scatter3d(
             x=[path_w1[0]], y=[path_w2[0]], z=[path_loss[0]],
             mode='markers',
             marker=dict(size=7, color=style["color"], symbol=style["symbol"],
                         line=dict(color=text_color, width=2)),
-            name=f'{name} Position', legendgroup=name, showlegend=False))
-        animated_indices += [len(traces) - 2, len(traces) - 1]
+            name=f'{name} Position', legendgroup=name, showlegend=False), row=1, col=1)
+        fig.add_trace(go.Scatter(
+            x=[0], y=[path_loss[0]], mode='lines',
+            line=dict(color=style["color"], width=3),
+            name=f'{name} Loss', legendgroup=name, showlegend=False), row=1, col=2)
+        fig.add_trace(go.Scatter(
+            x=[0], y=[path_loss[0]], mode='markers',
+            marker=dict(size=10, color=style["color"], symbol=style["symbol"],
+                        line=dict(color=text_color, width=1)),
+            name=f'{name} Current Loss', legendgroup=name, showlegend=False), row=1, col=2)
+        animated_indices += list(range(len(fig.data) - 4, len(fig.data)))
 
-    fig = go.Figure(data=traces)
-
-    # Every slider step updates the path and the position marker of all optimizers at once
+    # Every slider step updates all the animated traces at once
+    # A diverged optimizer has a shorter path, so it stays on its last recorded step
     steps = []
     for i in range(iterations + 1):
         xs, ys, zs = [], [], []
         for path_w1, path_w2, path_loss in runs.values():
-            xs += [list(path_w1[:i + 1]), [path_w1[i]]]
-            ys += [list(path_w2[:i + 1]), [path_w2[i]]]
-            zs += [list(path_loss[:i + 1]), [path_loss[i]]]
+            j = min(i, len(path_loss) - 1)
+            epochs = list(range(j + 1))
+            xs += [list(path_w1[:j + 1]), [path_w1[j]], epochs, [j]]
+            ys += [list(path_w2[:j + 1]), [path_w2[j]], list(path_loss[:j + 1]), [path_loss[j]]]
+            zs += [list(path_loss[:j + 1]), [path_loss[j]], None, None]
         steps.append(dict(method='restyle', label=str(i),
                           args=[{'x': xs, 'y': ys, 'z': zs}, animated_indices]))
 
@@ -164,7 +215,6 @@ def build_figure():
                       color=text_color)
 
     fig.update_layout(
-        title="Loss Landscape",
         paper_bgcolor=transparent,
         plot_bgcolor=transparent,
         font=dict(family="Source Sans Pro, sans-serif", color=text_color),
@@ -177,10 +227,20 @@ def build_figure():
         sliders=[dict(active=0, pad={'t': 50}, steps=steps,
                       font=dict(color=text_color),
                       currentvalue=dict(prefix="Step: ", font=dict(color=text_color)))],
-        legend=dict(font=dict(color=text_color)),
-        height=750,
-        margin=dict(l=0, r=0, b=0, t=30),
+        legend=dict(font=dict(color=text_color), orientation="h", x=0, y=1.1),
+        height=FIGURE_HEIGHT,
+        margin=dict(l=0, r=10, b=0, t=60),
     )
+    fig.update_xaxes(title="Epoch", range=[0, iterations], gridcolor=grid_color,
+                     zerolinecolor=grid_color, color=text_color, row=1, col=2)
+    # The loss is never negative, so the loss curve starts at 0. The top is the highest loss the
+    # optimizers reach (not the highest point of the surface), so the curves fill the chart.
+    # A diverged path can explode, so it is capped at the top of the surface.
+    highest_loss = max(max(path_loss) for _, _, path_loss in runs.values())
+    loss_top = 1.1 * min(highest_loss, z_range[1])
+    fig.update_yaxes(title="Loss", range=[0, loss_top], gridcolor=grid_color,
+                     zerolinecolor=grid_color, color=text_color, row=1, col=2)
+    fig.update_annotations(font=dict(color=text_color))
     return fig
 
 
@@ -199,15 +259,15 @@ gd.on('plotly_sliderchange', restoreCamera);
 gd.on('plotly_restyle', restoreCamera);
 """
 
-
 html = build_figure().to_html(
     full_html=False,
     include_plotlyjs="cdn",
     post_script=KEEP_CAMERA_JS,
     config={"responsive": True},
-    default_height="750px",
+    default_height=f"{FIGURE_HEIGHT}px",
 )
 
 html = "<style>html,body{margin:0;padding:0;background:transparent;}</style>" + html
 
-components.html(html, height=760, scrolling=False)
+components.html(html, height=FIGURE_HEIGHT + 10, scrolling=False)
+
