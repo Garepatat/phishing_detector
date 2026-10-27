@@ -46,9 +46,24 @@ def compute_gradients(loss_fn, w1, w2, epsilon=1e-5):
     return dw1, dw2
 
 
+# NUMERICAL STABILITY
+# If the learning rate is too high (or the landscape has no bottom in that direction)
+# the weights can grow without limit until they become inf/NaN. We stop the run as soon as
+# the point is clearly out of control, so the path is shorter than the number of iterations.
+DIVERGENCE_LIMIT = 10.0
+
+def has_diverged(w1, w2, loss):
+    # Not a real number anymore (overflow -> inf, inf - inf -> NaN)
+    if not np.all(np.isfinite([w1, w2, loss])):
+        return True
+    # Far away from the landscape we are looking at ([-2, 2] on both axes)
+    return abs(w1) > DIVERGENCE_LIMIT or abs(w2) > DIVERGENCE_LIMIT
+
+
 # OPTIMIZERS
 # Every optimizer returns the same thing: the recorded path (w1, w2, loss) of each step,
 # so the frontend can draw all of them in the same way.
+# A path shorter than iterations + 1 means the optimizer diverged and was stopped early.
 
 # Gradient Descent Optimization Loop (Vanilla SGD)
 def run_gradient_descent(loss_fn, w1_start, w2_start, learning_rate, iterations):
@@ -70,6 +85,10 @@ def run_gradient_descent(loss_fn, w1_start, w2_start, learning_rate, iterations)
         path_w1.append(curr_w1)
         path_w2.append(curr_w2)
         path_loss.append(loss_fn(curr_w1, curr_w2))
+
+        # Stop if the weights are out of control
+        if has_diverged(curr_w1, curr_w2, path_loss[-1]):
+            break
 
     return path_w1, path_w2, path_loss
 
@@ -102,6 +121,10 @@ def run_momentum(loss_fn, w1_start, w2_start, learning_rate, iterations, momentu
         path_w1.append(curr_w1)
         path_w2.append(curr_w2)
         path_loss.append(loss_fn(curr_w1, curr_w2))
+
+        # Stop if the weights are out of control
+        if has_diverged(curr_w1, curr_w2, path_loss[-1]):
+            break
 
     return path_w1, path_w2, path_loss
 
@@ -149,6 +172,10 @@ def run_adam(loss_fn, w1_start, w2_start, learning_rate, iterations,
         path_w1.append(curr_w1)
         path_w2.append(curr_w2)
         path_loss.append(loss_fn(curr_w1, curr_w2))
+
+        # Stop if the weights are out of control
+        if has_diverged(curr_w1, curr_w2, path_loss[-1]):
+            break
 
     return path_w1, path_w2, path_loss
 
