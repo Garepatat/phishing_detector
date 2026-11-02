@@ -15,7 +15,7 @@ PROJECT = Path(__file__).resolve().parent
 KLASSEN = ["squat", "bench_press", "deadlift"]
 FORMATEN = {".jpg", ".jpeg", ".png", ".webp"}
 
-EPOCHS = 100
+EPOCHS = 10
 BATCH_SIZE = 5
 
 uitvoer_map = PROJECT / "models"
