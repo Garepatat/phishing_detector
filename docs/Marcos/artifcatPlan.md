@@ -38,15 +38,18 @@ readouts, and real-time animation.
 * **Learning:** Mechanics of momentum vectors and adaptive learning rates (Chapter 5) in traversing valleys, saddle points, and local minima.
 * **Deliverable:** An updated web interface allowing side-by-side trajectory comparisons between SGD, Momentum, and Adam on varied 3D loss maps.
 
-### Week 5: Educational UI, Dual Views & Numerical Stability
-* **Task:** Build a dual-view dashboard combining the 3D Weight Trajectory plot with a 2D Loss vs. Epochs curve. Integrate beginner-friendly educational elements, including a dynamic Neural Network diagram mapping weight updates directly to the loss graph, and implement exception handling for numerical overflow (`NaN` errors when $\eta$ is set too high).
-* **Learning:** Interactive UI layout design, multi-graph state synchronization, educational visualization techniques, and mathematical edge-case handling.
-* **Deliverable:** A stable application featuring synchronous 3D/2D plots, an interactive neural network diagram, and automated visual warnings for unstable learning rates.
+### Weeks 5 & 6 (combined): Educational UI, Numerical Stability, User Testing & Final Showcase
+> **Planning change:** the final presentation takes place on the first day of week 6, so the project has to be finished before that. That is why the work planned for week 5 and week 6 is merged into a single week. To fit everything in, the work focuses on the main goal of the artifact (as suggested in the feedback sessions) and the less important ideas move to the "Future Improvements" log.
 
-### Week 6: User Testing, Documentation & Final Showcase
-* **Task:** Conduct user testing sessions with non-experienced users to evaluate intuitive learning, compile a documented "Future Improvements" log, refactor code, upload the complete Markdown exploration plan to GitLab, and prepare the live presentation deck.
-* **Learning:** User testing methodologies, code refactoring, technical documentation writing, and demonstrating live technical artifacts.
-* **Deliverable:** A fully documented GitLab repository, user feedback analysis, future scope documentation, and a finished web visualizer ready for the final Sprint demonstration.
+* **Task:**
+  * Build a dual-view dashboard combining the 3D Weight Trajectory plot with a 2D Loss vs. Epochs curve.
+  * Implement exception handling for numerical overflow (`NaN` errors when $\eta$ is set too high) with visual warnings.
+  * Apply the feedback from the review sessions (reset/apply button, graph visible when scrolling, step slider shown properly).
+  * Integrate beginner-friendly educational elements: an explanations tab with examples and a simple Neural Network diagram mapping weight updates to the loss graph.
+  * Conduct a short user testing session with non-experienced users to evaluate intuitive learning.
+  * Compile a documented "Future Improvements" log, refactor the code, upload the complete Markdown exploration plan to GitLab and prepare the live presentation deck.
+* **Learning:** Interactive UI layout design, multi-graph state synchronization, educational visualization techniques, mathematical edge-case handling, user testing methodologies, technical documentation writing, and demonstrating live technical artifacts.
+* **Deliverable:** A stable, fully documented application featuring synchronous 3D/2D plots, educational explanations, automated warnings for unstable learning rates, user feedback analysis and future scope documentation, ready for the final demonstration on the first day of week 6.
 
 ### ADDITIONAL FEATURES (Outside the weekly planning) - Got from feedback
 * Try javascript for the frontend and improve the visuals

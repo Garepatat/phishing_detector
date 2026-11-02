@@ -149,3 +149,63 @@ In general terms, Adam is the best optimzer within these ones when using an appr
 
 #### Comparison between Vanilla SGD and Adam
 With a big number of epochs, the Vanilla SGD optimizer would always get to a lower point than the Adam optimizer. However, the difference between their final result could be 0.0001 and the Vanilla SGD optimizer could double the number of epochs used. So, in general terms, the Adam optimizer is more optimal.
+### WEEK 5 & 6
+The final presentation is on the first day of week 6, so I had to merge the work of week 5 and week 6 into one week and finish the project before that. Following the feedback from the review sessions, I focused on the main goal of the artifact (understanding how optimizers move the weights) and moved the less important ideas (for example rewriting the frontend in JavaScript) to the future improvements.
+
+#### NUMERICAL STABILITY (LEARNING RATE TOO HIGH)
+If the learning rate is too high, each step jumps over the minimum and lands higher on the other side, so the next gradient is bigger and the next jump is even bigger. The weights grow until they become `inf` or `NaN`.
+
+Example with the Convex Bowl $L = 0.15(w_1^2 + w_2^2)$, where the gradient is $0.3w$:
+
+$$w_{\text{new}} = w - \eta \cdot 0.3w = (1 - 0.3\eta)\,w$$
+
+- If $0 < \eta < 3.33$ the factor is between 0 and 1: the weights shrink every step and the point goes straight to the minimum.
+- If $3.33 < \eta < 6.67$ the factor is negative but smaller than 1 in size: the point jumps from one side to the other but still gets closer.
+- If $\eta > 6.67$ the factor is bigger than 1 in size: every jump is bigger than the last one and the optimizer **diverges**.
+
+In the program, every optimizer now stops when the weights are not real numbers anymore or when they are far away from the landscape (more than 10). The app shows a red warning explaining that the learning rate is too high. I also allowed a much higher learning rate for SGD and Momentum (up to 10) so the user can actually see this happen.
+
+#### THE LOSS CAN'T BE NEGATIVE
+In a real neural network the loss functions are never negative:
+- Mean squared error is a sum of squares, so it is $\geq 0$.
+- Binary cross-entropy is $-\log(p)$ with $0 < p \leq 1$, so it is $\geq 0$.
+
+The best possible loss is 0 (perfect predictions). In my app two landscapes had negative values:
+- The non-convex surface had valleys at -0.2. I shifted it up by 0.2. Adding a constant does not change the gradient, so the optimizers follow exactly the same paths, only the numbers on the loss axis change.
+- The saddle point $0.1(w_1^2 - w_2^2)$ had no lower limit: going along $w_2$ the loss goes down forever. This cannot happen in real training, so I removed it.
+
+#### ROSENBROCK LANDSCAPE
+To replace the saddle point I added the Rosenbrock function, the classic test for optimizers:
+
+$$L(w_1, w_2) = 0.02\left[(1 - w_1)^2 + 5\,(w_2 - w_1^2)^2\right]$$
+
+- $(1 - w_1)^2$ gives a gentle slope that pulls $w_1$ towards 1.
+- $5(w_2 - w_1^2)^2$ makes very steep walls around the curved line $w_2 = w_1^2$.
+- The minimum is at $(1, 1)$, at the end of a long, narrow and almost flat curved valley ("banana" shape).
+- I scaled it by 0.02 so it works with the same learning rates as the other landscapes.
+
+Finding the valley is easy, but moving along its flat floor is hard. Starting at $(-1, 1)$ with 100 epochs:
+
+| Optimizer | Final position | What happens |
+|---|---|---|
+| SGD | (0.43, 0.13) | small gradient on the floor, so tiny steps |
+| Momentum | (0.73, 0.52) | builds up speed along the floor |
+| Adam | (0.95, 0.90) | every step is about $\eta$, whatever the slope, so it goes furthest |
+
+#### DUAL VIEW: LOSS VS EPOCHS
+Next to the 3D graph there is now a 2D graph with the loss of each optimizer at each epoch. Both graphs move together with the same step slider. The 3D graph shows *where* the weights go and the 2D graph shows *how fast* the loss goes down. For example, on the convex bowl SGD's loss always goes down (it never overshoots with a normal $\eta$), while Momentum's loss goes up and down when it overshoots the minimum.
+
+#### EXAMPLES AND EXPLANATIONS
+To make the program easier to understand for people without experience (feedback from the review session), I added:
+- **Examples**: one click loads ready-made settings and an explanation of what to look at:
+  - *Saddle point trap*: starting on top of a peak, all optimizers stop at $(0, 0)$ with loss 0.2. The gradient is 0 there, so the update formula stops moving the weights, but it is not a minimum: it is a saddle point between two valleys. Gradient descent only knows the slope where it is standing.
+  - *The starting point decides the valley*: starting at $(-0.8, 1.2)$ the optimizers end in the valley at $(1, 1)$, starting at $(-1.2, 0.8)$ they end at $(-1, -1)$. In a real network this is why the initial weights matter.
+  - *Learning rate too high / too small*, *Momentum overshoots* and *The Rosenbrock race*.
+- **"How it works" tab**: explains that the two axes of the graph are the two weights of a very small neural network (with a diagram), how gradient descent works, the three optimizers and the landscapes.
+
+#### OTHER CHANGES (FROM THE FEEDBACK)
+- **Apply / Reset buttons**: the graph only updates when the user presses Apply, so it does not change by accident while moving the sliders. Reset puts every setting back to its default value.
+- **Scrolling**: scrolling over the 3D graph zoomed it out until it disappeared. Now scrolling moves the page.
+- **Graph disappearing in Chrome**: in Chrome, the 3D graph stopped being drawn when it went under Streamlit's top bar. I found it by testing piece by piece: the solid top bar made Chrome think the graph was hidden. Making the top bar transparent solved it.
+- **Light mode**: the graph now changes its colors when the user switches between light and dark mode.
+- The comparison table is now above the graphs, and the numbers of the step slider are no longer cut off.
