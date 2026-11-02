@@ -1,180 +1,188 @@
-# Technical documentation: Phishing URL detection sprint 1 & 2
+# Technical Documentation: Phishing URL Detection (Sprint 1 & 2)
 
----
-# week 3 sprint 1
-## 7/10: Data Ingestion, Text Preprocessing, and Deep Learning Architecture
+This document records **what was built and when** across Sprint 1 and Sprint 2, explaining how the code in [`docs/Andy/src/`](src/) works and why each design choice was made.
 
-### 1. Pipeline Architecture and Data Ingestion
-* **Implementation `data_pipeline.py` and `train.py`:**
-  * Established reproducible, cross-platform path resolution via `pathlib.Path(__file__).resolve().parent` to avoid brittle hardcoded paths across Windows environments.
-  * Filtered unprintable binary / C0/C1 control characters (`[\x00-\x1f\x7f-\x9f]`) from the raw dataset to eliminate corrupted byte artifacts before vectorization.
-  * Partitioned the raw dataset into stratified training (`train.csv`, 70%), validation (`val.csv`, 15%), and holdout testing (`test.csv`, 15%) splits to prevent data leakage during vocabulary adaptation and weight optimization.
-  * Configured asynchronous streaming and batching pipelines using `tf.data.Dataset.from_tensor_slices().batch(128).prefetch(tf.data.AUTOTUNE)`.
-* **Reference Concepts (Python Data Science / ML Handbooks)**:
-  * **Pathlib Object-Oriented Filesystem Traversal**: Managing filesystem abstractions cleanly and decoupling local execution directories from the current working directory.
-  * **Memory Pipelining & Overlapping Computation**: Using `prefetch(AUTOTUNE)` decouples the time data is read from disk from the time it is consumed by the GPU/CPU matrix multipliers, preventing hardware starvation.
-* **Applied Mathematics**:
-  * **Class-Weight Balancing Calculation**: Counteracting class imbalance (approx. 82% benign vs. 18% malicious) to prevent model collapse toward the majority class:
-    $$w_0 = \frac{N_{\text{total}}}{2 \cdot N_{\text{neg}}}, \quad w_1 = \frac{N_{\text{total}}}{2 \cdot N_{\text{pos}}}$$
-    This inversely weights the loss function by class frequencies, penalizing classification errors on minority malicious samples proportionately higher ($w_1 \approx 2.77$ vs. $w_0 \approx 0.61$).
+> **Looking for a detailed explanation of the Deep Learning theory and math?**  
+> See [**Deep Learning Components Explained (`deep_learning_explained.md`)**](deep_learning_explained.md) for a step-by-step guide to how `TextVectorization`, multi-hot encoding, `Dense` layers, `ReLU`, `Dropout`, `Sigmoid`, `BinaryCrossentropy`, `Adam`, and decision thresholds work under the hood.  
+> For debugging stories and root-cause analyses of bugs encountered along the way, see [**`logbook.md`**](logbook.md).
 
 ---
 
-### 2. Lexical Standardization, Tokenization, and Shortcut Bias Mitigation
-* **Implementation**:
-  * **Execution Order Resolution**: Discovered that Keras's `TextVectorization` executes `standardize()` strictly *before* `split()`. Default standardization (`lower_and_strip_punctuation`) previously stripped all URL delimiters before splitting, causing every URL to collapse into a single un-tokenized string and producing constant baseline predictions ($\sigma(\text{bias}) = 0.1802$ / $0.4993$).
-  * **Custom Standardization Layer (`custom_url_standardize`)**: 
-    * Implemented custom standardization decorated with `@keras.saving.register_keras_serializable(package="url_ops", name="custom_url_standardize")` for seamless model serialization and deserialization.
-    * Replaced all non-alphanumeric delimiter characters (`[^a-z0-9]`) with spaces, enabling standard whitespace splitting to segment URLs into constituent semantic tokens (domain, subdomain, path, and parameters).
-  * **Spurious Shortcut (Protocol Bias) Mitigation**:
-    * Identified that the raw dataset exhibited an artificial artifact: benign URLs were primarily scraped without protocol schemes (`youtube.com`, only ~8% `http`), whereas phishing URLs were scraped with full schemes (`http://...`, ~26% `http`, ~33% `www`).
-    * Without normalization, the network learned a spurious shortcut where tokens `http`, `https`, and `www` individually triggered $\hat{y} \to 1.0000$.
-    * Mitigated this bias by programmatically stripping protocol prefixes (`^https?:\/\/`), `^www\.`, and standalone boilerplate stopwords (`http`, `https`, `www`), ensuring fair evaluation based on actual domain and path semantics.
-  * Initialized `layers.TextVectorization(max_tokens=10000, output_mode="multi_hot", standardize=custom_url_standardize, split="whitespace")`.
-  * Adapted the vectorizer strictly on training data (`X_train`) to extract the top 10,000 subword and domain tokens.
-* **Reference Concepts**:
-  * **Bag-of-Words & Multi-Hot Encodings**: Mapping variable-length lexical inputs into a fixed-dimensional space without requiring dense embedding sequences.
-  * **Shortcut Learning & Spurious Correlations in Responsible AI**: Preventing neural networks from relying on non-causal dataset artifacts (like protocol presence) rather than genuine threat indicators.
-  * **Information Leakage Prevention**: Ensuring token frequency calculations and vocabulary indexing occur solely over training splits.
-* **Applied Mathematics**:
-  * **Multi-Hot Binary Representation**:
-    $$\mathbf{x} \in \{0, 1\}^{10000}, \quad \text{where } x_i = \mathbb{I}(\text{token}_i \in \text{URL})$$
+## Project File Overview
+
+| File | Purpose |
+| :--- | :--- |
+| [`src/data_pipeline.py`](src/data_pipeline.py) | Cleans the raw Kaggle dataset, repairs mislabeled rows, removes corrupted characters, and creates isolated `train.csv` (70%), `val.csv` (15%), and `test.csv` (15%) splits. |
+| [`src/train.py`](src/train.py) | Standardizes and tokenizes URLs, builds the Keras Dense neural network, trains it with Early Stopping, and saves the model to `models/phishing_dense_model.keras`. |
+| [`src/evaluate.py`](src/evaluate.py) | Evaluates the saved model on the unseen holdout set (`test.csv`), tests multiple decision thresholds, and runs a 12-URL real-world sanity check ("Golden Test Suite"). |
+| [`src/app.py`](src/app.py) | Runs the interactive Streamlit web application with both a **Normal User** view and a **Security Specialist (SecOps)** view with a live decision threshold slider. |
 
 ---
 
-### 3. Feedforward Neural Network, Optimization, and Early Stopping
-* **Implementation**:
-  * Assembled a multilayer perceptron: `Dense(64, ReLU)` $\rightarrow$ `Dropout(0.3)` $\rightarrow$ `Dense(32, ReLU)` $\rightarrow$ `Dropout(0.2)` $\rightarrow$ `Dense(1, Sigmoid)`.
-  * Compiled with the `Adam` optimizer (learning rate $\eta = 0.001$) and `BinaryCrossentropy`.
-  * Passed calculated `class_weight` directly into `model.fit()` to balance loss gradient updates.
-  * Integrated an `EarlyStopping(monitor="val_loss", patience=2, restore_best_weights=True)` callback:
-    * In training, early stopping automatically halted optimization at epoch 5/10 when validation loss reached its optimum at epoch 3, preserving the checkpoint with the lowest generalisation error.
-  * **Cross-Platform UTF-8 Persistence**: Patched `StringLookup.save_assets` to force `encoding="utf-8"` during model saving, overcoming Windows default `cp1252` (`charmap`) serialization exceptions when writing vocabulary tables containing non-ASCII symbols.
-* **Reference Concepts**:
-  * **Regularization via Bernoulli Dropout**: Randomly zeroes hidden neuron activations during training to reduce co-adaptation of features.
-  * **Gradient-Based Optimization**: Adam combines exponential moving averages of gradients (first moment) and squared uncentered gradients (second moment) for adaptive per-parameter learning rates.
-  * **Early Stopping as Regularization**: Terminating training when validation loss diverges prevents the network from memorizing training noise.
-* **Applied Mathematics**:
-  * **Rectified Linear Unit (ReLU)**:
-    $$f(z) = \max(0, z)$$
-  * **Sigmoid Activation**:
-    $$\sigma(z) = \frac{1}{1 + e^{-z}} \in (0, 1)$$
-  * **Binary Cross-Entropy Loss with Class Weighting**:
-    $$\mathcal{L}_{\text{BCE}} = -\frac{1}{N} \sum_{i=1}^N w_{y_i} \left[ y_i \log(\hat{y}_i) + (1 - y_i) \log(1 - \hat{y}_i) \right]$$
+# Week 3 — Sprint 1
+
+## 07/10: Data Pipeline, URL Preprocessing, and Initial Neural Network
+
+### 1. Data Ingestion and Splitting (`data_pipeline.py` & `train.py`)
+* **Cross-Platform File Paths**:
+  * Used `pathlib.Path(__file__).resolve().parent` instead of hardcoded file paths so the scripts run reliably from any terminal folder on Windows, macOS, or Linux.
+* **Cleaning Corrupted Data**:
+  * Removed missing values, duplicate URLs, and rows containing unprintable binary/control characters (`[\x00-\x1f\x7f-\x9f]`) that otherwise corrupt the vocabulary file.
+* **Train / Validation / Test Partitioning (70% / 15% / 15%)**:
+  * Split the dataset using `train_test_split(..., stratify=df["type"])` into three strictly separated files:
+    * **`train.csv` (70%)**: Used to build the word vocabulary and train the neural network weights.
+    * **`val.csv` (15%)**: Used *only* during training to monitor whether the model is starting to overfit.
+    * **`test.csv` (15%)**: Kept completely untouched during training to evaluate final real-world performance.
+  * Stratified splitting ensures all three files keep the exact same ratio of benign (`0`) vs. malicious (`1`) URLs.
+* **Fast Batch Streaming (`tf.data.Dataset`)**:
+  * Fed the training and validation splits into TensorFlow using `.batch(128).prefetch(tf.data.AUTOTUNE)`. While the CPU/GPU is training the network on the current batch of 128 URLs, `prefetch` prepares the next batch in the background so training never stalls waiting for data.
+* **Initial Class Weighting**:
+  * Because the initial raw dataset had roughly 82% benign URLs and 18% phishing URLs, we initially passed `class_weight` into `model.fit()` so mistakes on the smaller phishing class were penalized more heavily than mistakes on benign URLs. *(This was later refined on 21/10 after repairing the dataset labels.)*
 
 ---
 
-## 8/10: Inference Pipeline, System UI, and Operational Trade-Off Calibration
-
-### 1. Streamlit Application Architecture & Robust Keras 3 Deserialization
-* **Implementation (`app.py`)**:
-  * Configured page metadata, responsive layout, and input controls.
-  * **Dual Windows Deserialization Workaround**:
-    1. **Encoding Workaround**: Patched `StringLookup.load_assets` to open `vocabulary.txt` explicitly in UTF-8, resolving Windows `cp1252` charmap decoding errors (`byte 0x81`).
-    2. **Line Break Parsing Workaround**: Replaced Python's standard `f.read().splitlines()` with explicit CRLF/LF splitting (`split("\r\n")` / `split("\n")`). Python's `splitlines()` treats Unicode C1 control characters (such as `\x85` Next Line) as line separators, which previously broke single tokens into duplicate fragments (`['n', '', '\x87']`) and caused Keras vocabulary uniqueness validation failures.
-  * Registered matching `@keras.saving.register_keras_serializable(package="url_ops", name="custom_url_standardize")` in the application namespace to allow Keras to deserialize the functional pipeline.
-  * Wrapped model loading inside `@st.cache_resource` to keep the network parameters in memory across execution loops.
-* **Reference Concepts**:
-  * **Stateless vs. Stateful Execution in Streamlit**: Managing state across full-script re-runs on browser interactions.
-  * **Resource Caching**: Preventing costly model deserialization and tensor initialization on every button press.
-
----
-
-### 2. Dynamic Decision Thresholding and Metric Trade-Offs
-* **Implementation**:
-  * Built an interactive threshold slider ($\tau \in [0.10, 0.90]$, step = $0.05$).
-  * Implemented real-time operational classification logic:
-    $$\text{Decision}(URL) = \begin{cases} \text{BLOCKED / PHISHING}, & \text{if } \hat{y} \ge \tau \\ \text{ALLOWED / SAFE}, & \text{if } \hat{y} < \tau \end{cases}$$
-  * Added responsive status indicators describing the active operational mode (High Recall vs. High Precision).
-* **Reference Concepts**:
-  * **Receiver Operating Characteristic (ROC) & Precision-Recall Dynamics**: Demonstrating how moving the classification boundary controls Type I vs. Type II error frequencies.
-  * **Cost-Sensitive Decision Theory**: Aligning mathematical models with operational cybersecurity risks.
-* **Applied Mathematics**:
-  * **Precision (Positive Predictive Value)**:
-    $$\text{Precision} = \frac{TP}{TP + FP}$$
-  * **Recall (Sensitivity / True Positive Rate)**:
-    $$\text{Recall} = \frac{TP}{TP + FN}$$
-  * **Operational Regimes**:
-    * **Low Threshold ($\tau < 0.40$)**: Minimizes False Negatives ($FN \to 0 \implies \text{Recall} \to 1.0$), ensuring zero phishing leaks at the cost of higher False Positives ($FP \uparrow$).
-    * **High Threshold ($\tau > 0.60$)**: Minimizes False Positives ($FP \to 0 \implies \text{Precision} \to 1.0$), ensuring valid web access is not disrupted at the cost of higher False Negatives ($FN \uparrow$).
-
----
-# week 1 sprint 2
-## 21/10: Dataset Label Auditing, Structural Host Tokenization, and Holdout Evaluation
-
-### 1. Dataset Label Auditing, Tail-Block Inversion Repair, and Root-Domain Balancing
-* **Implementation (`data_pipeline.py`)**:
-  * **Raw Dataset Tail-Block Label Repair**: Audited contiguous index blocks in `malicious_phish.csv` and discovered a critical label-inversion defect across the final 96,005 rows of the raw benchmark dataset:
-    * Rows `555,186–603,181` (47,996 ISCX phishing URLs such as `cephtex.com/Paypal/Processing.htm` and `nobell.it/.../login.SkyPe.com/...`) were erroneously labeled `"benign"` in the raw CSV.
-    * Rows `603,182–651,190` (48,009 benign DMOZ Open Directory URLs such as `www.sec.gov/edgar.shtml`, `github.com/nvie/gitflow`, and `tools.ietf.org/html/rfc2409`) were erroneously labeled `"phishing"`.
-    * Programmatically repaired these inverted blocks prior to deduplication and splitting, restoring true ground-truth labels (reducing false malicious rates on legitimate tokens like `github` from 89.5% to 10.5% and `guide` from 8.0% to 1.4%).
-  * **Category Filtering (`defacement` Exclusion)**: Excluded `"defacement"` while retaining `"benign": 0`, `"phishing": 1`, and `"malware": 1`. In `malicious_phish.csv`, the `defacement` partition consists of legitimate websites (including 6,000+ `.nl` Dutch domains and standard CMS paths) whose content was defaced rather than malicious phishing domains, which otherwise poisoned country TLDs like `.nl`.
-  * **Training-Only Root-Domain Balancing**: Because benign URLs in `malicious_phish.csv` were predominantly crawled as deep product/article links (e.g., `amazon.com/Book-Title/dp/...`, 8+ tokens), bare 2-token root domains (`amazon.com`, `google.com`) were severely underrepresented in the benign partition. Strictly inside `train_df` (after `train_test_split` to maintain zero data leakage into `val.csv` and `test.csv`), extracted bare hostnames across a 20% sample of both frequent and rare (`[UNK]`) benign URLs along with trusted international domains.
-* **Reference Concepts**:
-  * **Data-Centric AI & Label Noise Auditing**: Model accuracy is upper-bounded by label fidelity; systematically auditing training corpora for inverted or corrupted partitions eliminates systematic false positives.
-  * **Covariate Shift & Length Bias Mitigation**: Preventing neural networks from using input sequence length (token count) or Out-of-Vocabulary (`[UNK]`) status as a spurious proxy for maliciousness.
-* **Applied Mathematics**:
-  * **Empirical Probability Calibration**: Removing aggressive inverse class weights ($w_0 = 1.0, w_1 = 1.0$) after restoring the missing malicious partitions ensures the network's output approximates the true posterior probability:
-    $$\hat{y}(\mathbf{x}) \approx P(y = 1 \mid \mathbf{x})$$
-    rather than an artificially inflated log-odds baseline ($\sigma(\text{bias}) \approx 0.93$) on short or unseen inputs.
+### 2. URL Tokenization and Removing Protocol Shortcut Bias (`train.py`)
+* **Fixing Keras's Preprocessing Order**:
+  * In Keras's `TextVectorization` layer, `standardize()` always runs *before* `split()`.
+  * By default, Keras strips all punctuation first and splits on spaces. Because URLs do not contain spaces, default settings turned `https://google.com` into a single unbroken word (`"httpsgooglecom"`), causing every new URL at test time to be treated as an unknown word (`[UNK]`).
+* **Custom URL Standardizer (`custom_url_standardize`)**:
+  * Wrote a custom standardization function decorated with `@keras.saving.register_keras_serializable(package="url_ops", name="custom_url_standardize")` so Keras can save and reload the function alongside the trained model.
+  * Converted punctuation and URL delimiters (`/`, `.`, `-`, `?`, `=`, `&`) into spaces *inside* `standardize()`, allowing standard whitespace splitting to break URLs into meaningful words (domain names, subdomains, paths, and query parameters).
+* **Removing Protocol Shortcut Bias (`http`, `https`, `www`)**:
+  * **Problem Discovered**: In the raw dataset, almost all benign URLs were stored without a protocol (`youtube.com/watch...`, only ~8% had `http`), whereas phishing URLs were stored with full prefixes (`http://...`, ~26% had `http` and ~33% had `www`).
+  * Because of this artifact, the model initially learned a "shortcut": any URL typed with `http://`, `https://`, or `www.` was automatically flagged as 100% phishing (`1.0000`).
+  * **Fix**: Stripped `http://`, `https://`, and `www.` in `custom_url_standardize` before tokenizing. This forces the neural network to judge a link by its actual domain name and path words rather than whether the user copied `https://`.
+* **Vocabulary Adaptation**:
+  * Configured `layers.TextVectorization(max_tokens=10000, output_mode="multi_hot", standardize=custom_url_standardize, split="whitespace")` and called `vectorizer.adapt(X_train)` strictly on the training URLs so no information from the validation or test sets leaks into the vocabulary.
 
 ---
 
-### 2. Structural Host Tokenization & Spoofing Feature Extraction
-* **Implementation (`train.py` & `app.py`)**:
-  * Upgraded `custom_url_standardize` (and expanded `MAX_TOKENS` from `10,000` to `20,000`) to preserve structural URL hierarchy before stripping punctuation into a flat bag-of-words:
-    1. **Underscore Normalization**: Converted raw underscores (`_`) to spaces first so query/path parameters such as `ref=nav_logo` split cleanly into constituent tokens (`nav`, `logo`).
-    2. **Explicit Spoofing Indicators**: Injected synthetic structural tokens `feat_hyphen_host` when the hostname (before the first `/`, `?`, or `#`) contains a hyphen (e.g., `amazon-prirne.com`) and `feat_deep_sub` when the hostname contains 3 or more dots (e.g., `amazon.de.newssend0.com`).
-    3. **TLD-Independent Registered Host Tokens (`host_<domain>`)**: Transformed clean registered domains at the start of the URL into dedicated `host_<domain>` and `tld_<tld>` tokens (plus `sub_<subdomain>` for single clean subdomains).
-  * **Cache Invalidation on Retraining (`app.py`)**: Passed the model file's modification timestamp (`MODEL_PATH.stat().st_mtime`) into `@st.cache_resource` (`load_trained_model(path, mtime)`) so Streamlit automatically reloads updated `.keras` weights whenever training completes.
-* **Reference Concepts**:
-  * **Feature Disentanglement in Bag-of-Words Architectures**: Standard `multi_hot` vectorization discards token position, conflating a brand name in the registered host (`https://www.amazon.nl`) with the same brand name in a hyphenated spoof (`http://amazon-prirne.com`) or phishing path (`http://evil.com/amazon/login`).
-* **Applied Mathematics**:
-  * **Orthogonal Feature Representation**: By mapping clean registered domains to $\texttt{host\_amazon}$ and leaving spoofed occurrences as bare $\texttt{amazon}$, the two contexts occupy orthogonal coordinates in $\mathbb{R}^{20000}$:
-    $$w_{\texttt{host\_amazon}} < 0 \quad (\text{Benign across } \texttt{.com, .nl, .de, .co.uk}), \qquad w_{\texttt{amazon}} > 0 \quad (\text{Spoofed path / hyphenated host})$$
-    eliminating destructive weight cancellation across international top-level domains.
+### 3. Feedforward Dense Neural Network & Training Setup (`train.py`)
+* **Model Architecture**:
+  * Built an end-to-end Sequential/Functional model that accepts raw URL strings directly:
+    1. `Input(shape=(), dtype=tf.string)` $\rightarrow$ receives the raw URL string.
+    2. `TextVectorization` $\rightarrow$ converts the URL into a binary multi-hot vector of `0`s and `1`s.
+    3. `Dense(64, activation="relu")` + `Dropout(0.3)` $\rightarrow$ first hidden layer with 64 neurons; randomly disables 30% of neurons during training to prevent memorization (overfitting).
+    4. `Dense(32, activation="relu")` + `Dropout(0.2)` $\rightarrow$ second hidden layer with 32 neurons; disables 20% of neurons during training.
+    5. `Dense(1, activation="sigmoid")` $\rightarrow$ output layer with 1 neuron that outputs a single probability score between `0.0` (Safe) and `1.0` (Phishing).
+* **Loss, Optimizer, and Early Stopping**:
+  * Compiled with the `Adam` optimizer (`learning_rate=0.001`) and `BinaryCrossentropy` loss.
+  * Added `EarlyStopping(monitor="val_loss", patience=2, restore_best_weights=True)`. During training, validation loss reached its best point at epoch 3 and stopped improving at epochs 4 and 5, so `EarlyStopping` automatically halted training at epoch 5/10 and restored the best weights from epoch 3.
+* **Windows UTF-8 Saving Workaround**:
+  * On Windows, Python defaults to `cp1252` file encoding, which crashed when Keras tried to save non-ASCII characters into `vocabulary.txt`. We patched `StringLookup.save_assets` in [`train.py`](src/train.py) to explicitly write `vocabulary.txt` using `encoding="utf-8"`.
 
 ---
 
-### 3. Quantitative Holdout Evaluation & Two-Tier Behavioral Testing
-* **Implementation (`evaluate.py`)**:
-  * Created a standalone evaluation pipeline executing three complementary verification stages over the isolated holdout split (`test.csv`):
-    1. **Default Threshold Evaluation ($\tau = 0.50$)**: Computes the full classification report (Precision, Recall, F1-score per class), Confusion Matrix ($TN, FP, FN, TP$), and threshold-independent Area Under the ROC Curve (`roc_auc_score`).
-    2. **Decision Threshold Trade-Off Sweep ($\tau \in \{0.20, 0.35, 0.50, 0.65, 0.80\}$)**: Quantifies how shifting $\tau$ trades off False Positives against False Negatives on unseen holdout data, directly validating the human-in-the-loop slider in the Streamlit Proof of Concept.
-    3. **Behavioral Sanity Check ("Golden Test Suite")**: Evaluates 12 curated real-world safe URLs (`amazon.com`, `amazon.nl/ref=nav_logo`, `github.com/.../adoption-guide.md`, `wikipedia.org`, `youtube.com`) and adversarial brand-spoofing URLs (`amazon-prirne.com/login`, `amazon.de.newssend0.com/ap/signin`, `paypal.com-confirm-account-login.tk/webscr`, `appleid.apple.co.uk.verify8.srv-woa1.com/login.php`) to verify Out-of-Distribution (OOD) robustness.
-* **Reference Concepts**:
-  * **In-Distribution Holdout Metrics vs. Behavioral Testing**: High holdout accuracy on a static benchmark does not guarantee robustness against domain shift; pairing holdout metrics with deterministic behavioral test cases catches real-world failure modes early.
-* **Applied Mathematics**:
-  * **F1-Score (Harmonic Mean of Precision and Recall)**:
-    $$F_1 = 2 \cdot \frac{\text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}} = \frac{2\,TP}{2\,TP + FP + FN}$$
-  * **Area Under the ROC Curve (ROC-AUC)**:
-    $$\text{AUC} = \int_{0}^{1} \text{TPR}(\text{FPR}^{-1}(u)) \, du = P\left(\hat{y}(\mathbf{x}_{\text{pos}}) > \hat{y}(\mathbf{x}_{\text{neg}})\right)$$
+## 08/10: Streamlit Web Application & Interactive Decision Threshold
+
+### 1. Streamlit Inference Pipeline (`app.py`)
+* **Safe Deserialization on Windows**:
+  * Registered the same `@keras.saving.register_keras_serializable` function in [`app.py`](src/app.py) so Keras can reconstruct the custom preprocessing layer when loading `phishing_dense_model.keras`.
+  * Applied two Windows fixes inside `StringLookup.load_assets` when loading the model:
+    1. Opened `vocabulary.txt` with `encoding="utf-8"` to prevent `UnicodeDecodeError` crashes.
+    2. Split lines explicitly on `\r\n` or `\n` instead of Python's `splitlines()`. (`splitlines()` also splits on rare Unicode control characters like `\x85`, which previously broke single tokens into duplicate lines and caused Keras loading to fail.)
+* **Model Caching**:
+  * Wrapped the model loader with `@st.cache_resource` so the neural network stays loaded in memory across user interactions instead of reloading from disk every time a button is clicked.
 
 ---
 
-## 22/10: Role-Based Interface Adaptation (Normal User vs. Security Specialist Mode)
+### 2. Interactive Decision Threshold Slider ($\tau \in [0.10, 0.90]$)
+* **What We Built**:
+  * Instead of locking the model to a fixed `0.50` cutoff, we added an interactive slider allowing the user to adjust the decision threshold $\tau$ between `0.10` and `0.90` (in steps of `0.05`).
+  * Whenever a URL is checked, its predicted phishing probability $\hat{y}$ is compared against the active threshold $\tau$:
+    * If $\hat{y} \ge \tau$ $\rightarrow$ **`🛑 [ BLOCKED / PHISHING ]`**
+    * If $\hat{y} < \tau$ $\rightarrow$ **`✅ [ ALLOWED / SAFE ]`**
+* **Operational Trade-Offs (Precision vs. Recall)**:
+  * **Low Threshold ($\tau < 0.40$ — High Recall / Strict Prevention)**: Catches almost every phishing attempt (minimizes missed attacks / False Negatives), at the cost of occasionally blocking harmless websites (more False Positives).
+  * **Balanced Threshold ($0.40 \le \tau \le 0.60$ — Default)**: Balances threat detection with everyday browsing convenience.
+  * **High Threshold ($\tau > 0.60$ — High Precision / Low False Alarms)**: Only blocks links when the model is very confident they are malicious (minimizes False Positives), at the risk of letting subtle phishing links slip through (more False Negatives).
 
-### 1. Progressive Disclosure & Dual-Audience UX Architecture
-* **Implementation (`app.py`)**:
-  * Incorporated peer/stakeholder feedback indicating that non-technical users did not immediately grasp why a manual decision threshold slider was exposed during routine link checks.
-  * Added a horizontal role selector (`st.radio`) switching between two tailored operational views aligned with the two target personas defined in `Exploration_plan.md`:
+---
+
+# Week 1 — Sprint 2
+
+## 21/10: Dataset Label Repair, Structural Host Tokens, and Holdout Evaluation
+
+### 1. Auditing and Repairing the Raw Dataset (`data_pipeline.py`)
+* **Repairing 96,005 Mislabeled Rows in `malicious_phish.csv`**:
+  * While investigating why safe links like `github.com` were getting high phishing scores, we audited contiguous row blocks in the raw Kaggle CSV and discovered a major dataset corruption in the final 96,005 rows:
+    * **Rows `555,186–603,181` (47,996 rows)**: Real phishing URLs from the ISCX corpus (e.g., `cephtex.com/Paypal/Processing.htm`) were wrongly labeled `"benign"`.
+    * **Rows `603,182–651,190` (48,009 rows)**: Legitimate websites from the DMOZ Open Directory (e.g., `github.com/nvie/gitflow`, `www.sec.gov/edgar.shtml`) were wrongly labeled `"phishing"`.
+  * We repaired both blocks in [`data_pipeline.py`](src/data_pipeline.py) before deduplication and splitting. Fixing these swapped labels immediately dropped the false malicious rate on legitimate words like `github` from **89.5% down to 10.5%**.
+* **Excluding the `"defacement"` Category**:
+  * In `malicious_phish.csv`, the `"defacement"` category consists of normal, legitimate websites (including over 6,000 Dutch `.nl` websites) that had a web page defaced, rather than phishing domains. Including `"defacement"` as malicious taught the model that `.nl` domains were 92% malicious. Excluding `"defacement"` and keeping `"benign": 0`, `"phishing": 1`, and `"malware": 1` fixed this bias.
+* **Balancing Short Root Domains in the Training Split**:
+  * Nearly 99% of benign URLs in the dataset were long deep links (e.g., `amazon.com/Book-Title/dp/B08...` with 8+ words), while short 2-word URLs were mostly malicious domains. As a result, typing a bare homepage like `amazon.com` or `google.com` previously looked suspicious to the model.
+  * Strictly inside `train_df` (*after* `train_test_split`, so `val.csv` and `test.csv` remain completely untouched), we extracted bare hostnames from a 20% sample of benign training URLs plus major international domains so the model sees plenty of short, legitimate homepages during training.
+* **Using Unweighted Loss (`class_weight = {0: 1.0, 1: 1.0}`)**:
+  * After restoring the mislabeled phishing block and balancing short benign domains, we removed the aggressive `2.77x` class weight so the model's output probability reflects true empirical risk rather than defaulting to a high malicious baseline on unfamiliar words.
+
+---
+
+### 2. Structural Host Tokenization & Spoofing Indicators (`train.py` & `app.py`)
+* **Why Flat Bag-of-Words Was Not Enough**:
+  * Because `multi_hot` encoding only checks *which* words appear in a URL and ignores word order, stripping all punctuation treated `"amazon"` identically in all three of these URLs:
+    * Legitimate domain: `https://www.amazon.nl` $\rightarrow$ `["amazon", "nl"]`
+    * Hyphenated phishing spoof: `http://amazon-prirne.com` $\rightarrow$ `["amazon", "prirne", "com"]`
+    * Phishing path spoof: `http://evil-login.com/amazon/signin` $\rightarrow$ `["evil", "login", "com", "amazon", "signin"]`
+* **How We Upgraded `custom_url_standardize` (and expanded `MAX_TOKENS` to `20,000`)**:
+  1. **Underscore Splitting**: Replaced `_` with spaces first so query parameters like `ref=nav_logo` split cleanly into `nav` and `logo`.
+  2. **Explicit Spoofing Flags**: Before removing punctuation, checked the hostname (the part before the first `/`, `?`, or `#`) and injected special warning tokens:
+     * `feat_hyphen_host` if the domain contains a hyphen (e.g., `amazon-prirne.com`).
+     * `feat_deep_sub` if the domain has 3 or more dots (e.g., `amazon.de.newssend0.com`).
+  3. **TLD-Independent Registered Domain Tokens (`host_<brand>` and `tld_<tld>`)**:
+     * Converted clean domains at the start of a URL into dedicated `host_<domain>` and `tld_<tld>` tokens (plus `sub_<subdomain>` if there is a single subdomain).
+     * **Concrete Example**:
+       * `https://www.amazon.nl/ref=nav_logo` $\rightarrow$ `["host_amazon", "tld_nl", "ref", "nav", "logo"]`
+       * `http://amazon-prirne.com/login` $\rightarrow$ `["feat_hyphen_host", "amazon", "prirne", "com", "login"]`
+     * Now, `amazon.com`, `amazon.nl`, `amazon.de`, and `amazon.co.uk` all share the safe token `host_amazon`, while bare `"amazon"` only appears when someone puts the brand name inside a hyphenated spoof or a phishing subfolder!
+* **Automatic Cache Refresh (`app.py`)**:
+  * Passed the model file's modification timestamp (`MODEL_PATH.stat().st_mtime`) into `load_trained_model(path, mtime)` so Streamlit automatically reloads the `.keras` file whenever a newly trained model is saved.
+
+---
+
+### 3. Holdout Evaluation & Behavioral Testing (`evaluate.py`)
+* **What We Built**:
+  * Created [`evaluate.py`](src/evaluate.py) to run a complete, reproducible evaluation on the isolated holdout test set (`test.csv`):
+    1. **Part 1 — Holdout Test Report ($\tau = 0.50$)**: Prints the ROC-AUC score, per-class Precision, Recall, and F1-score (`classification_report`), and the 4 Confusion Matrix counts (`True Negatives`, `False Positives`, `False Negatives`, `True Positives`).
+    2. **Part 2 — Decision Threshold Trade-Off Table**: Evaluates the model across five thresholds ($\tau \in \{0.20, 0.35, 0.50, 0.65, 0.80\}$) and prints a side-by-side table showing how False Positives and Missed Phishing Attacks (False Negatives) change as the slider moves.
+    3. **Part 3 — Behavioral Sanity Check ("Golden Test Suite")**: Tests 12 curated real-world URLs—8 safe links (`amazon.com`, `amazon.nl`, `amazon.nl/ref=nav_logo`, `github.com/.../adoption-guide.md`, `google.com`, `wikipedia.org`, `youtube.com`) and 4 brand-spoofing phishing links (`amazon-prirne.com`, `amazon.de.newssend0.com`, `paypal.com-confirm-account-login.tk`, `appleid.apple.co.uk.verify8.srv-woa1.com`)—to verify that real-world edge cases pass `12/12`.
+
+---
+
+## 22/10: Role-Based UI Adaptation (`Normal User` vs. `Security Specialist`)
+
+### 1. Designing for Two Target Audiences (`app.py`)
+* **Peer Feedback & Motivation**:
+  * During peer review, group members pointed out that everyday users who just want to check a suspicious link do not immediately know what a "Decision threshold" slider is for, whereas security administrators specifically need that control.
+* **What We Built**:
+  * Added a horizontal mode selector (`st.radio`) at the top of [`app.py`](src/app.py) that switches between two views matching the two target audiences in [`Exploration_plan.md`](Exploration_plan.md):
     1. **`👤 Normal User` Mode (Default)**:
-       * Abstracts away threshold calibration and locks the classification cutoff to the balanced baseline ($\tau = 0.50$).
-       * Presents a streamlined, cognitive-load-free summary: a single percentage risk indicator (`Malicious risk score`), confidence bar, and actionable plain-language guidance (`ALLOWED / SAFE` vs. `BLOCKED / PHISHING`).
+       * Hides the threshold slider and automatically uses the balanced default cutoff (`0.50`).
+       * Displays a clean, easy-to-read **Malicious risk score** as a percentage (e.g., `2.1%`), a visual progress bar, and plain-language advice (`ALLOWED / SAFE` vs. `BLOCKED / PHISHING`).
     2. **`🛡️ Security Specialist (SecOps)` Mode**:
-       * Unlocks the **Operational security settings** panel, contextualizing *why* security engineers tune $\tau \in [0.10, 0.90]$ when configuring email gateways or corporate firewall policies.
-       * Displays the interactive **Decision threshold** slider, operational regime callouts (`High Recall Mode`, `Balanced Mode`, `High Precision Mode`), and side-by-side raw probability ($\hat{y}$) vs. active cutoff ($\tau$) metrics.
-* **Reference Concepts**:
-  * **Progressive Disclosure in Human-Centered AI**: Exposing only essential safety verdicts to everyday users while making underlying decision boundaries and Precision/Recall controls accessible on demand for domain experts.
-  * **Human-in-the-Loop Governance**: Matching the level of algorithmic control and interpretability to the user's operational responsibility.
-* **Applied Mathematics**:
-  * **Mode-Conditioned Decision Rule**:
-    $$\tau_{\text{active}} = \begin{cases} 0.50, & \text{if Mode} = \text{Normal User} \\ \tau_{\text{slider}} \in [0.10, 0.90], & \text{if Mode} = \text{Security Specialist} \end{cases}, \qquad \text{Verdict}(\mathbf{x}) = \mathbb{I}\!\left(\hat{y}(\mathbf{x}) \ge \tau_{\text{active}}\right)$$
+       * Unlocks the **Operational security settings** section with a short explanation of how security engineers tune thresholds for email gateways and corporate firewalls.
+       * Displays the interactive **Decision threshold** slider (`0.10`–`0.90`), explains the active operational mode (`High Recall Mode`, `Balanced Mode`, or `High Precision Mode`), and shows the exact `Malicious probability` alongside the `Active cutoff threshold`.
 
 ---
 
-### commands
-* `python docs/Andy/src/data_pipeline.py`: Generate train/valuate/test splits
-* `python docs/Andy/src/train.py`: (re)train the model
-* `python docs/Andy/src/evaluate.py`: Run the holdout + threshold + behavioral evaluation suite
-* `streamlit docs/Andysrc/app.py`: run the website via streamlit
+## Commands to Run the Project
+
+Run these commands from the project root directory:
+
+* **1. Generate the cleaned train / validation / test splits:**
+  ```bash
+  python docs/Andy/src/data_pipeline.py
+  ```
+* **2. Train (or retrain) the neural network:**
+  ```bash
+  python docs/Andy/src/train.py
+  ```
+* **3. Run the holdout evaluation, threshold table, and 12-URL Golden Test Suite:**
+  ```bash
+  python docs/Andy/src/evaluate.py
+  ```
+* **4. Launch the interactive Streamlit web app:**
+  ```bash
+  streamlit run docs/Andy/src/app.py
+  ```
