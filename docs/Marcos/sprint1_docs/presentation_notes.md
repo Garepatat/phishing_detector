@@ -17,9 +17,9 @@ What I can do with it:
 
 ## The parts of the program
 
-The code is split into three files in `artifactBuild/`. I kept the maths, the explanation text and the app apart, so I can change one without breaking the others.
+The code is split into three files in `artifact1Build/`. I kept the maths, the explanation text and the app apart, so I can change one without breaking the others.
 
-![Program structure: 3 Python files + the browser](images/program_structure.png)
+![Program structure: 3 Python files + the browser](../images/program_structure.png)
 
 - `math_engine.py` is only maths, it doesn't know anything about Streamlit. Every optimizer gives back the same thing: the path, a list of w1, w2 and loss for every step.
 - `app.py` glues everything together. It takes those paths and turns them into the table and the graphs.
@@ -90,7 +90,7 @@ The **How it works** tab is for people without ML background. It explains the sa
 
 ## Demo script
 
-About 5 minutes. Before I start: open the app (from `artifactBuild`: `.\.venv\Scripts\python.exe -m streamlit run app.py`, it opens at localhost:8501) and leave the How it works tab open.
+About 5 minutes. Before I start: open the app (from `artifact1Build`: `.\.venv\Scripts\python.exe -m streamlit run app.py`, it opens at localhost:8501) and leave the How it works tab open.
 
 1. **The idea (30 s).** I show the network diagram on the How it works tab: two weights, so I can draw the loss as a 3D map. Training just means moving the point downhill.
 2. **The default run (1 min).** I go to the Visualizer and point out the start point, the three coloured paths and the comparison table. Then I drag the step slider slowly so they see the 3D path and the loss curve move together.
