@@ -1,0 +1,33 @@
+{
+  "seed": 42,
+
+  "data": {
+    "val_size": 6000
+  },
+
+  "basis": {
+    "neuronen": 64,
+    "learning_rate": 0.001,
+    "dropout": 0.0,
+    "batch_size": 32
+  },
+
+  "epochs_hoofdmodel": 30,
+  "epochs_experiment": 20,
+
+  "experimenten": {
+    "train_size": [500, 2000, 10000, 54000],
+    "neuronen": [4, 16, 64, 256],
+    "learning_rate": [0.0001, 0.001, 0.01, 0.05],
+    "dropout": [0.0, 0.2, 0.5]
+  },
+
+  "beoordeling": {
+    "goede_zone_marge": 0.05,
+    "max_verschil_train_val": 0.03,
+    "max_stijging_val_loss": 0.25,
+    "min_val_accuracy": 0.97
+  },
+
+  "output": "website/data.js"
+}
