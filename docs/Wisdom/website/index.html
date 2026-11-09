@@ -1,0 +1,521 @@
+<title>MNIST Cijferlab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: één kolom labjournaal op een raster van 28×28 "pixels"; elke sectie = één experiment */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --ink: #12161f;
+  --ink-2: #4a5263;
+  --muted: #7a8396;
+  --line: #dde2ea;
+  --accent: #2a5bd7;
+  --accent-ink: #ffffff;
+  --grid: rgba(42, 91, 215, .06);
+  --s-train: #2a78d6;
+  --s-val: #eb6834;
+  --s-test: #1baf7a;
+  --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a; --c4: #eda100;
+  --z-under: rgba(237, 161, 0, .14);
+  --z-good: rgba(0, 131, 0, .11);
+  --z-over: rgba(227, 73, 72, .12);
+  --t-under: #8a5a00;
+  --t-good: #126b12;
+  --t-over: #b42a29;
+  --pad: #0d1018;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f131a; --surface: #171c25; --ink: #eef1f6; --ink-2: #b6bdcb; --muted: #858ea0;
+    --line: #2a3140; --accent: #6f95f2; --accent-ink: #0f131a; --grid: rgba(111, 149, 242, .06);
+    --s-train: #3987e5; --s-val: #d95926; --s-test: #199e70;
+    --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500;
+    --z-under: rgba(201, 133, 0, .16); --z-good: rgba(40, 170, 40, .13); --z-over: rgba(230, 103, 103, .15);
+    --t-under: #e8b04a; --t-good: #6ed36e; --t-over: #f08d8d; --pad: #05070b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f131a; --surface: #171c25; --ink: #eef1f6; --ink-2: #b6bdcb; --muted: #858ea0;
+  --line: #2a3140; --accent: #6f95f2; --accent-ink: #0f131a; --grid: rgba(111, 149, 242, .06);
+  --s-train: #3987e5; --s-val: #d95926; --s-test: #199e70;
+  --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500;
+  --z-under: rgba(201, 133, 0, .16); --z-good: rgba(40, 170, 40, .13); --z-over: rgba(230, 103, 103, .15);
+  --t-under: #e8b04a; --t-good: #6ed36e; --t-over: #f08d8d; --pad: #05070b;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+  color: var(--ink);
+  font: 400 1rem/1.6 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 80px;
+}
+main { max-width: 1040px; margin: 0 auto; display: grid; gap: 56px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.1; }
+h1 { font-size: clamp(2.2rem, 5vw, 3.6rem); font-weight: 700; letter-spacing: -.02em; }
+h2 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 700; }
+h3 { font-size: 1.1rem; font-weight: 500; }
+p { margin: 0; max-width: 68ch; color: var(--ink-2); }
+.eyebrow { font: 500 .75rem/1 var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.mono, td, th, .num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+section { display: grid; gap: 20px; }
+.head { display: grid; gap: 10px; }
+
+.hero { display: grid; gap: 18px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.stat { background: var(--surface); padding: 16px 18px; display: grid; gap: 4px; }
+.stat b { font: 500 1.7rem/1.1 var(--f-mono); font-variant-numeric: tabular-nums; }
+.stat span { font-size: .82rem; color: var(--muted); }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: grid; gap: 14px; min-width: 0; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.chart { position: relative; height: 300px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: .85rem; color: var(--ink-2); }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.legend i.line { height: 3px; }
+
+.zones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.zone { padding: 14px 16px; border-radius: 10px; display: grid; gap: 6px; }
+.zone h3 { font-size: 1rem; }
+.zone p { font-size: .9rem; color: var(--ink); }
+.zone .when { font: 500 .8rem/1 var(--f-mono); }
+.z-under { background: var(--z-under); } .z-under h3, .z-under .when { color: var(--t-under); }
+.z-good { background: var(--z-good); } .z-good h3, .z-good .when { color: var(--t-good); }
+.z-over { background: var(--z-over); } .z-over h3, .z-over .when { color: var(--t-over); }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { text-align: right; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-weight: 500; color: var(--muted); font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
+th:first-child, td:first-child { text-align: left; }
+tr.hl td { background: var(--z-good); }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 99px; font: 500 .75rem/1.2 var(--f-body); }
+.badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.b-underfitting { background: var(--z-under); color: var(--t-under); }
+.b-goed { background: var(--z-good); color: var(--t-good); }
+.b-overfitting { background: var(--z-over); color: var(--t-over); }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { font: 500 .9rem/1 var(--f-body); padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button:focus-visible, .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.conclusion { border-left: 3px solid var(--accent); padding-left: 14px; color: var(--ink); }
+
+/* Minigame */
+.game { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: start; }
+.pad-wrap { display: grid; gap: 10px; justify-items: start; }
+#pad { width: min(320px, 100%); aspect-ratio: 1; background: var(--pad); border-radius: 12px; touch-action: none; cursor: crosshair; display: block; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { font: 600 .9rem/1 var(--f-body); padding: 11px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.target { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.target b { font: 700 4rem/1 var(--f-display); color: var(--accent); }
+.score { font: 500 .95rem/1.4 var(--f-mono); color: var(--ink-2); }
+.feedback { min-height: 1.6em; font-weight: 600; }
+.feedback.ok { color: var(--t-good); } .feedback.no { color: var(--t-over); }
+.bars { display: grid; gap: 5px; }
+.bar { display: grid; grid-template-columns: 1.2em minmax(0, 1fr) 3.8em; gap: 10px; align-items: center; font: 500 .9rem/1 var(--f-mono); }
+.bar .track { height: 14px; background: var(--line); border-radius: 0 4px 4px 0; overflow: hidden; }
+.bar .fill { height: 100%; width: 0; background: var(--muted); border-radius: 0 4px 4px 0; transition: width .15s; }
+.bar.top .fill { background: var(--accent); }
+.bar .pct { text-align: right; color: var(--ink-2); }
+.seen { display: flex; gap: 12px; align-items: center; font-size: .85rem; color: var(--muted); }
+#seen { width: 84px; height: 84px; image-rendering: pixelated; border-radius: 6px; background: #000; }
+
+.examples { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.ex { display: grid; gap: 6px; justify-items: center; font: 500 .8rem/1.3 var(--f-mono); text-align: center; }
+.ex canvas { width: 100%; max-width: 110px; aspect-ratio: 1; image-rendering: pixelated; border-radius: 6px; }
+.ex.wrong canvas { outline: 2px solid var(--t-over); outline-offset: 2px; }
+.ex.wrong .lbl { color: var(--t-over); }
+.missing { padding: 24px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface); }
+code { font-family: var(--f-mono); background: var(--line); padding: 1px 6px; border-radius: 4px; }
+
+@media (max-width: 760px) {
+  .two, .zones, .game { grid-template-columns: minmax(0, 1fr); }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .examples { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .chart { height: 260px; }
+}
+@media (prefers-reduced-motion: reduce) { .bar .fill { transition: none; } }
+</style>
+
+<main>
+  <header class="hero">
+    <span class="eyebrow">Neural network · MNIST · 70.000 handgeschreven cijfers</span>
+    <h1>MNIST Cijferlab</h1>
+    <p>Een simpel neural network (784 → <span id="h-neur">64</span> → 10) leert handgeschreven cijfers herkennen. Hieronder zie je wanneer het model te weinig leert, wanneer het precies goed is en wanneer het gaat overfitten. Daarna testen we andere parameters en kun je het model zelf uitdagen.</p>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <div id="missing" class="missing" hidden>
+    <h3>Nog geen resultaten gevonden</h3>
+    <p>Draai eerst <code>python train.py</code>. Dat maakt het bestand <code>website/data.js</code> aan. Ververs daarna deze pagina.</p>
+  </div>
+
+  <section id="s-epochs">
+    <div class="head">
+      <span class="eyebrow">Experiment 1 · Epochs</span>
+      <h2>Wanneer is het model goed getraind?</h2>
+      <p id="epochs-intro">We trainen 30 epochs en meten na elke epoch de accuracy en loss op training- en validation-data. De gekleurde zones laten zien in welke fase het model zit.</p>
+    </div>
+    <div class="zones" id="zones"></div>
+    <div class="two">
+      <div class="panel">
+        <h3>Loss per epoch</h3>
+        <div class="legend"><span><i class="line" style="background:var(--s-train)"></i>Training</span><span><i class="line" style="background:var(--s-val)"></i>Validation</span></div>
+        <div class="chart"><canvas id="c-loss" aria-label="Training en validation loss per epoch"></canvas></div>
+      </div>
+      <div class="panel">
+        <h3>Accuracy per epoch</h3>
+        <div class="legend"><span><i class="line" style="background:var(--s-train)"></i>Training</span><span><i class="line" style="background:var(--s-val)"></i>Validation</span><span><i class="line" style="background:var(--s-test)"></i>Test</span></div>
+        <div class="chart"><canvas id="c-acc" aria-label="Training, validation en test accuracy per epoch"></canvas></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>3 epochs vs 10 epochs vs beste epoch</h3>
+      <div class="table-wrap"><table id="t-epochs"></table></div>
+      <p class="conclusion" id="epochs-concl"></p>
+    </div>
+  </section>
+
+  <section id="s-params">
+    <div class="head">
+      <span class="eyebrow">Experiment 2 · Andere parameters</span>
+      <h2>Is het aantal epochs de enige knop?</h2>
+      <p>Nee. We veranderen telkens <strong>één</strong> parameter en houden de rest gelijk (<span class="mono" id="basis"></span>). Elke run traint <span id="ep-exp">20</span> epochs met dezelfde validation set.</p>
+    </div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="two">
+      <div class="panel">
+        <h3>Accuracy na de laatste epoch</h3>
+        <div class="legend"><span><i style="background:var(--s-train)"></i>Training</span><span><i style="background:var(--s-val)"></i>Validation</span><span><i style="background:var(--s-test)"></i>Test</span></div>
+        <div class="chart"><canvas id="c-pbar" aria-label="Accuracy per instelling"></canvas></div>
+      </div>
+      <div class="panel">
+        <h3>Validation loss per epoch</h3>
+        <div class="legend" id="pline-legend"></div>
+        <div class="chart"><canvas id="c-pline" aria-label="Validation loss per epoch per instelling"></canvas></div>
+      </div>
+    </div>
+    <div class="panel">
+      <p id="p-explain"></p>
+      <div class="table-wrap"><table id="t-params"></table></div>
+      <p class="conclusion" id="p-concl"></p>
+    </div>
+  </section>
+
+  <section id="s-game">
+    <div class="head">
+      <span class="eyebrow">Minigame</span>
+      <h2>Kan het model jouw handschrift lezen?</h2>
+      <p>Teken het gevraagde cijfer met je muis of vinger. Het model voorspelt live. Tip: teken groot en in het midden, net als in de MNIST-dataset.</p>
+    </div>
+    <div class="panel game">
+      <div class="pad-wrap">
+        <canvas id="pad" width="280" height="280" aria-label="Tekenvlak"></canvas>
+        <div class="btns">
+          <button class="btn primary" id="b-check">Controleer</button>
+          <button class="btn" id="b-clear">Wissen</button>
+          <button class="btn" id="b-skip">Ander cijfer</button>
+        </div>
+      </div>
+      <div style="display:grid;gap:14px;min-width:0">
+        <div class="target"><span>Teken een</span><b id="target">7</b><span class="score" id="score">Score 0 / 0</span></div>
+        <div class="feedback" id="feedback" aria-live="polite"></div>
+        <div class="bars" id="bars"></div>
+        <div class="seen"><canvas id="seen" width="28" height="28"></canvas><span>Dit ziet het model: jouw tekening verkleind naar 28 × 28 pixels en gecentreerd, precies zoals de MNIST-plaatjes.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s-examples">
+    <div class="head">
+      <span class="eyebrow">Testset</span>
+      <h2>Voorspellingen op echte testplaatjes</h2>
+      <p id="ex-intro">Bovenste rij: de eerste zes testplaatjes. Onderste rij: plaatjes waar het model zich vergist.</p>
+    </div>
+    <div class="panel"><div class="examples" id="examples"></div></div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="data.js"></script>
+<script>
+const D = window.MNIST_DATA;
+const $ = id => document.getElementById(id);
+const pct = (v, d = 1) => (v * 100).toFixed(d) + "%";
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+if (!D) {
+  $("missing").hidden = false;
+  ["s-epochs", "s-params", "s-examples"].forEach(id => $(id).hidden = true);
+}
+
+/* ---------- Charts ---------- */
+const charts = [];
+const zonePlugin = {
+  id: "zones",
+  beforeDatasetsDraw(chart, _a, opts) {
+    if (!opts || !opts.ranges) return;
+    const { ctx, chartArea: a, scales: { x } } = chart;
+    ctx.save();
+    opts.ranges.forEach(r => {
+      const x0 = Math.max(a.left, x.getPixelForValue(r.from)), x1 = Math.min(a.right, x.getPixelForValue(r.to));
+      if (x1 <= x0) return;
+      ctx.fillStyle = css(r.fill);
+      ctx.fillRect(x0, a.top, x1 - x0, a.bottom - a.top);
+      ctx.fillStyle = css(r.text);
+      ctx.font = "500 11px " + css("--f-mono");
+      ctx.textAlign = "center";
+      const lbl = ctx.measureText(r.label).width + 8 < x1 - x0 ? r.label : r.label.slice(0, 5) + ".";
+      if (ctx.measureText(lbl).width + 4 < x1 - x0) ctx.fillText(lbl, (x0 + x1) / 2, a.top + 14);
+    });
+    if (opts.best) {
+      const px = x.getPixelForValue(opts.best);
+      ctx.strokeStyle = css("--t-good"); ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(px, a.top + 20); ctx.lineTo(px, a.bottom); ctx.stroke();
+    }
+    ctx.restore();
+  }
+};
+
+function baseOpts(extra = {}) {
+  const ink = css("--muted"), line = css("--line");
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: { legend: { display: false }, tooltip: { backgroundColor: css("--ink"), titleColor: css("--bg"), bodyColor: css("--bg"), padding: 10, boxPadding: 4 } },
+    scales: {
+      x: { ticks: { color: ink, font: { family: css("--f-mono") } }, grid: { display: false }, border: { color: line } },
+      y: { ticks: { color: ink, font: { family: css("--f-mono") } }, grid: { color: line }, border: { display: false } }
+    },
+    ...extra
+  };
+}
+const lineDs = (label, data, color, extra = {}) => ({ label, data, borderColor: css(color), backgroundColor: css(color), borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, tension: .25, ...extra });
+
+function drawEpochs() {
+  const h = D.epochs.history, z = D.epochs.zones, n = h.loss.length;
+  const xy = arr => arr.map((v, i) => ({ x: i + 1, y: v }));
+  const ranges = [
+    { from: .5, to: z.goed_start - .5, fill: "--z-under", text: "--t-under", label: "UNDERFITTING" },
+    { from: z.goed_start - .5, to: z.goed_eind + .5, fill: "--z-good", text: "--t-good", label: "GOED" },
+    { from: z.goed_eind + .5, to: n + .5, fill: "--z-over", text: "--t-over", label: "OVERFITTING" }
+  ];
+  const xScale = { type: "linear", min: .5, max: n + .5, ticks: { stepSize: 5, color: css("--muted"), font: { family: css("--f-mono") }, callback: v => Number.isInteger(v) ? v : "" }, grid: { display: false }, title: { display: true, text: "Epoch", color: css("--muted") } };
+  const tt = { callbacks: { title: i => "Epoch " + i[0].parsed.x } };
+
+  const o1 = baseOpts(); o1.scales.x = xScale; o1.plugins.zones = { ranges, best: z.beste_epoch }; Object.assign(o1.plugins.tooltip, tt);
+  o1.plugins.tooltip.callbacks.label = c => ` ${c.dataset.label}: ${c.parsed.y.toFixed(4)}`;
+  charts.push(new Chart($("c-loss"), { type: "line", plugins: [zonePlugin], options: o1, data: { datasets: [
+    lineDs("Training loss", xy(h.loss), "--s-train"),
+    lineDs("Validation loss", xy(h.val_loss), "--s-val", { pointRadius: c => c.raw && c.raw.x === z.beste_epoch ? 6 : 0, pointBorderColor: css("--surface"), pointBorderWidth: 2 })
+  ] } }));
+
+  const o2 = baseOpts(); o2.scales.x = { ...xScale }; o2.plugins.zones = { ranges, best: z.beste_epoch }; Object.assign(o2.plugins.tooltip, tt);
+  o2.scales.y.ticks.callback = v => pct(v, 1);
+  o2.plugins.tooltip.callbacks.label = c => ` ${c.dataset.label}: ${pct(c.parsed.y, 2)}`;
+  charts.push(new Chart($("c-acc"), { type: "line", plugins: [zonePlugin], options: o2, data: { datasets: [
+    lineDs("Training", xy(h.accuracy), "--s-train"),
+    lineDs("Validation", xy(h.val_accuracy), "--s-val"),
+    lineDs("Test", xy(h.test_accuracy), "--s-test", { borderDash: [5, 4] })
+  ] } }));
+}
+
+let currentParam = "train_size";
+const PARAMS = {
+  train_size: { naam: "Dataset grootte", fmt: v => v.toLocaleString("nl-NL") + " plaatjes",
+    uitleg: "Minder trainingsdata betekent minder voorbeelden om van te leren. Het model kan de paar voorbeelden die het heeft uit het hoofd leren: de training accuracy blijft hoog, maar de validation accuracy zakt. Dat is overfitting." },
+  neuronen: { naam: "Neuronen", fmt: v => v + " neuronen",
+    uitleg: "Het aantal neuronen in de verborgen laag bepaalt hoeveel het model kan onthouden. Te weinig neuronen en het model is te simpel om de cijfers te leren (underfitting). Veel neuronen geven meer capaciteit, maar het model gaat ook sneller overfitten." },
+  learning_rate: { naam: "Learning rate", fmt: v => "lr " + v,
+    uitleg: "De learning rate bepaalt hoe grote stappen het model per update zet. Te klein en het leert traag. Te groot en het springt steeds over het minimum heen, waardoor training onstabiel wordt en de accuracy lager uitvalt." },
+  dropout: { naam: "Dropout", fmt: v => "dropout " + v,
+    uitleg: "Dropout zet tijdens het trainen willekeurig een deel van de neuronen uit. Het model kan dan niet op losse neuronen leunen en moet algemenere patronen leren. Dat verkleint het gat tussen training en validation, dus minder overfitting. Let op: Keras meet de training accuracy terwijl dropout aanstaat. Daardoor kan die lager uitvallen dan de validation accuracy." }
+};
+
+function drawParams() {
+  if (!window.Chart) { drawParamsTable(); return; }
+  const runs = D.experimenten[currentParam], P = PARAMS[currentParam];
+  charts.splice(2).forEach(c => c.destroy());
+  const labels = runs.map(r => P.fmt(r.waarde));
+
+  const o1 = baseOpts(); o1.scales.y.ticks.callback = v => pct(v, 0);
+  const lo = Math.min(...runs.flatMap(r => [r.train, r.validation, r.test]));
+  o1.scales.y.min = Math.max(0, Math.floor((lo - .02) * 20) / 20); o1.scales.y.max = 1;
+  o1.plugins.tooltip.callbacks = { label: c => ` ${c.dataset.label}: ${pct(c.parsed.y, 2)}` };
+  const bar = (label, key, color) => ({ label, data: runs.map(r => r[key]), backgroundColor: css(color), borderColor: css("--surface"), borderWidth: { left: 1, right: 1 }, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "bottom", maxBarThickness: 26 });
+  charts.push(new Chart($("c-pbar"), { type: "bar", options: o1, data: { labels, datasets: [bar("Training", "train", "--s-train"), bar("Validation", "validation", "--s-val"), bar("Test", "test", "--s-test")] } }));
+
+  const cols = ["--c1", "--c2", "--c3", "--c4"];
+  const n = runs[0].history.val_loss.length;
+  const o2 = baseOpts(); o2.scales.x.title = { display: true, text: "Epoch", color: css("--muted") };
+  o2.plugins.tooltip.callbacks = { title: i => "Epoch " + i[0].label, label: c => ` ${c.dataset.label}: ${c.parsed.y.toFixed(4)}` };
+  const maxLoss = Math.max(...runs.map(r => r.history.val_loss[0]));
+  o2.scales.y.max = Math.min(maxLoss * 1.05, 1.2); o2.scales.y.min = 0;
+  charts.push(new Chart($("c-pline"), { type: "line", options: o2, data: { labels: Array.from({ length: n }, (_, i) => i + 1),
+    datasets: runs.map((r, i) => lineDs(labels[i], r.history.val_loss, cols[i])) } }));
+  $("pline-legend").innerHTML = labels.map((l, i) => `<span><i class="line" style="background:var(${cols[i]})"></i>${l}</span>`).join("");
+  drawParamsTable();
+}
+
+function drawParamsTable() {
+  const runs = D.experimenten[currentParam], P = PARAMS[currentParam];
+  const labels = runs.map(r => P.fmt(r.waarde));
+
+  $("p-explain").textContent = P.uitleg;
+  $("t-params").innerHTML = `<tr><th>${P.naam}</th><th>Training</th><th>Validation</th><th>Test</th><th>Gat train–val</th><th>Laagste val loss</th><th>Oordeel</th></tr>` +
+    runs.map((r, i) => `<tr><td>${labels[i]}</td><td>${pct(r.train, 2)}</td><td>${pct(r.validation, 2)}</td><td>${pct(r.test, 2)}</td><td>${((r.train - r.validation) * 100).toFixed(2)} pp</td><td>epoch ${r.beste_epoch}</td><td><span class="badge b-${r.label}">${r.label}</span></td></tr>`).join("");
+
+  const best = runs.reduce((a, b) => b.validation > a.validation ? b : a);
+  const gap = runs.reduce((a, b) => (b.train - b.validation) > (a.train - a.validation) ? b : a);
+  const worst = runs.reduce((a, b) => b.validation < a.validation ? b : a);
+  $("p-concl").textContent = `Beste validation accuracy: ${P.fmt(best.waarde)} (${pct(best.validation, 2)}). ` +
+    `Grootste gat tussen training en validation: ${P.fmt(gap.waarde)} (${((gap.train - gap.validation) * 100).toFixed(1)} procentpunt). ` +
+    `Slechtste: ${P.fmt(worst.waarde)} (${pct(worst.validation, 2)}). Het aantal epochs is dus zeker niet de enige parameter die de accuracy bepaalt.`;
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.p === currentParam));
+}
+
+function renderAll() {
+  if (!window.Chart) { document.querySelectorAll('.chart').forEach(el => el.innerHTML = '<p>Grafieken konden niet laden (geen internet?). De tabellen hieronder bevatten dezelfde cijfers.</p>'); drawParamsTable(); return; }
+  charts.splice(0).forEach(c => c.destroy()); drawEpochs(); drawParams();
+}
+
+function initData() {
+  const h = D.epochs.history, z = D.epochs.zones, n = h.loss.length, b = D.basis;
+  const bi = z.beste_epoch - 1;
+  $("h-neur").textContent = b.neuronen;
+  $("stats").innerHTML = [
+    [pct(h.test_accuracy[bi], 2), "test accuracy (beste epoch)"],
+    ["epoch " + z.beste_epoch, "laagste validation loss"],
+    [pct(h.accuracy[n - 1] - h.val_accuracy[n - 1], 1), `gat train–val na ${n} epochs`],
+    [D.fouten_totaal + " / 10.000", "testplaatjes fout"]
+  ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+
+  $("zones").innerHTML = `
+    <div class="zone z-under"><span class="when">epoch 1–${z.goed_start - 1}</span><h3>Underfitting</h3><p>Het model leert nog. Training én validation loss dalen allebei duidelijk; nog doortrainen helpt.</p></div>
+    <div class="zone z-good"><span class="when">epoch ${z.goed_start}–${z.goed_eind}</span><h3>Goed</h3><p>Validation loss zit binnen 5% van het minimum (epoch ${z.beste_epoch}, stippellijn). Hier stop je met trainen.</p></div>
+    <div class="zone z-over"><span class="when">epoch ${z.goed_eind + 1}–${n}</span><h3>Overfitting</h3><p>Training loss daalt door, maar validation loss stijgt. Het model leert de trainingsdata uit het hoofd.</p></div>`;
+  if (z.goed_start <= 1) $("zones").firstElementChild.querySelector(".when").textContent = "alleen het begin";
+
+  const rows = [3, 10, z.beste_epoch, n].filter((v, i, a) => a.indexOf(v) === i && v <= n).sort((a, b) => a - b);
+  const zoneOf = e => e < z.goed_start ? "underfitting" : e > z.goed_eind ? "overfitting" : "goed";
+  $("t-epochs").innerHTML = `<tr><th>Epochs</th><th>Training</th><th>Validation</th><th>Test</th><th>Val loss</th><th>Fase</th></tr>` +
+    rows.map(e => `<tr class="${e === z.beste_epoch ? "hl" : ""}"><td>${e}${e === z.beste_epoch ? " (beste)" : ""}</td><td>${pct(h.accuracy[e - 1], 2)}</td><td>${pct(h.val_accuracy[e - 1], 2)}</td><td>${pct(h.test_accuracy[e - 1], 2)}</td><td>${h.val_loss[e - 1].toFixed(4)}</td><td><span class="badge b-${zoneOf(e)}">${zoneOf(e)}</span></td></tr>`).join("");
+  $("epochs-concl").textContent = `Met 3 epochs is het model nog niet klaar met leren. Rond epoch ${z.beste_epoch} is de validation loss het laagst. ` +
+    `Daarna loopt de training accuracy op naar ${pct(h.accuracy[n - 1], 2)}, terwijl de validation accuracy blijft hangen rond ${pct(h.val_accuracy[n - 1], 2)}. ` +
+    `De validation loss stijgt intussen van ${h.val_loss[bi].toFixed(3)} naar ${h.val_loss[n - 1].toFixed(3)}: het model wordt overmoedig en zit bij zijn fouten steeds zekerder fout. ` +
+    `Daarom kijken we naar de loss om overfitting te zien. De accuracy laat het pas veel later zien.`;
+  $("epochs-intro").textContent = `We trainen ${n} epochs en meten na elke epoch de accuracy en loss op training-, validation- en testdata. De gekleurde zones laten zien in welke fase het model zit.`;
+
+  $("basis").textContent = `${b.train_size.toLocaleString("nl-NL")} plaatjes, ${b.neuronen} neuronen, lr ${b.learning_rate}, dropout ${b.dropout}, batch ${b.batch_size}`;
+  $("ep-exp").textContent = D.epochs_experiment;
+  $("tabs").innerHTML = Object.keys(D.experimenten).map(p => `<button class="tab" role="tab" data-p="${p}" id="tab-${p}">${PARAMS[p].naam}</button>`).join("");
+  $("tabs").addEventListener("click", e => { const t = e.target.closest(".tab"); if (t) { currentParam = t.dataset.p; try { localStorage.setItem("mnist-tab", currentParam); } catch (_) {} drawParams(); } });
+  try { const s = localStorage.getItem("mnist-tab"); if (s && D.experimenten[s]) currentParam = s; } catch (_) {}
+
+  $("examples").innerHTML = D.voorbeelden.map((v, i) => `<div class="ex ${v.echt !== v.voorspeld ? "wrong" : ""}"><canvas width="28" height="28" id="ex${i}"></canvas><span class="lbl">voorspeld ${v.voorspeld} · echt ${v.echt}</span><span style="color:var(--muted)">${pct(v.zekerheid, 0)} zeker</span></div>`).join("");
+  D.voorbeelden.forEach((v, i) => {
+    const c = $("ex" + i).getContext("2d"), img = c.createImageData(28, 28);
+    v.pixels.forEach((p, j) => { img.data.set([p, p, p, 255], j * 4); });
+    c.putImageData(img, 0, 0);
+  });
+
+  renderAll();
+  const rerender = () => renderAll();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rerender);
+  new MutationObserver(rerender).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+}
+
+/* ---------- Minigame: tekenen + voorspellen in de browser ---------- */
+function predict(x) {
+  const { w1, b1, w2, b2 } = D.model, H = b1.length;
+  const h = new Float32Array(H);
+  for (let j = 0; j < H; j++) h[j] = b1[j];
+  for (let i = 0; i < 784; i++) { const xi = x[i]; if (!xi) continue; const row = w1[i]; for (let j = 0; j < H; j++) h[j] += xi * row[j]; }
+  for (let j = 0; j < H; j++) if (h[j] < 0) h[j] = 0;
+  const o = b2.slice();
+  for (let j = 0; j < H; j++) { const hj = h[j]; if (!hj) continue; const row = w2[j]; for (let k = 0; k < 10; k++) o[k] += hj * row[k]; }
+  const m = Math.max(...o), e = o.map(v => Math.exp(v - m)), s = e.reduce((a, b) => a + b);
+  return e.map(v => v / s);
+}
+
+const pad = $("pad"), pctx = pad.getContext("2d");
+let drawing = false, last = null, hasInk = false;
+function clearPad() { pctx.fillStyle = "#000"; pctx.fillRect(0, 0, 280, 280); hasInk = false; update(); }
+function pos(e) { const r = pad.getBoundingClientRect(); return { x: (e.clientX - r.left) * 280 / r.width, y: (e.clientY - r.top) * 280 / r.height }; }
+pad.addEventListener("pointerdown", e => { drawing = true; last = pos(e); pad.setPointerCapture(e.pointerId); stroke(last); });
+pad.addEventListener("pointermove", e => { if (drawing) stroke(pos(e)); });
+["pointerup", "pointercancel"].forEach(t => pad.addEventListener(t, () => { drawing = false; last = null; }));
+function stroke(p) {
+  pctx.strokeStyle = "#fff"; pctx.lineWidth = 20; pctx.lineCap = pctx.lineJoin = "round";
+  pctx.beginPath(); pctx.moveTo(last.x, last.y); pctx.lineTo(p.x + .01, p.y); pctx.stroke();
+  last = p; hasInk = true; requestUpdate();
+}
+let pending = false;
+function requestUpdate() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; update(); }); } }
+
+// Zelfde voorbewerking als MNIST: bijsnijden, schalen naar 20×20, centreren op zwaartepunt in 28×28
+const tmp = document.createElement("canvas"); tmp.width = tmp.height = 28;
+const tctx = tmp.getContext("2d", { willReadFrequently: true });
+function toMnist() {
+  const src = pctx.getImageData(0, 0, 280, 280).data;
+  let x0 = 280, y0 = 280, x1 = -1, y1 = -1;
+  for (let y = 0; y < 280; y++) for (let x = 0; x < 280; x++) if (src[(y * 280 + x) * 4] > 30) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, s = 20 / Math.max(w, h), dw = w * s, dh = h * s;
+  tctx.fillStyle = "#000"; tctx.fillRect(0, 0, 28, 28); tctx.imageSmoothingEnabled = true; tctx.imageSmoothingQuality = "high";
+  tctx.drawImage(pad, x0, y0, w, h, (28 - dw) / 2, (28 - dh) / 2, dw, dh);
+  let d = tctx.getImageData(0, 0, 28, 28).data, v = new Float32Array(784), sum = 0, cx = 0, cy = 0;
+  for (let i = 0; i < 784; i++) { v[i] = d[i * 4] / 255; sum += v[i]; cx += v[i] * (i % 28); cy += v[i] * Math.floor(i / 28); }
+  const sx = Math.round(14 - cx / sum), sy = Math.round(14 - cy / sum), out = new Float32Array(784);
+  for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) { const nx = x + sx, ny = y + sy; if (nx >= 0 && nx < 28 && ny >= 0 && ny < 28) out[ny * 28 + nx] = v[y * 28 + x]; }
+  return out;
+}
+
+$("bars").innerHTML = Array.from({ length: 10 }, (_, k) => `<div class="bar" id="bar${k}"><span>${k}</span><div class="track"><div class="fill"></div></div><span class="pct">–</span></div>`).join("");
+let lastProbs = null;
+function update() {
+  const sctx = $("seen").getContext("2d"), img = sctx.createImageData(28, 28);
+  const x = hasInk ? toMnist() : null;
+  if (x) x.forEach((p, j) => img.data.set([p * 255, p * 255, p * 255, 255], j * 4)); else for (let j = 0; j < 784; j++) img.data.set([0, 0, 0, 255], j * 4);
+  sctx.putImageData(img, 0, 0);
+  lastProbs = x && D ? predict(x) : null;
+  const top = lastProbs ? lastProbs.indexOf(Math.max(...lastProbs)) : -1;
+  for (let k = 0; k < 10; k++) {
+    const el = $("bar" + k), p = lastProbs ? lastProbs[k] : 0;
+    el.classList.toggle("top", k === top);
+    el.querySelector(".fill").style.width = (p * 100) + "%";
+    el.querySelector(".pct").textContent = lastProbs ? pct(p, 0) : "–";
+  }
+}
+
+let target = 7, goed = 0, totaal = 0, checked = false;
+function newTarget() { let t; do { t = Math.floor(Math.random() * 10); } while (t === target); target = t; $("target").textContent = t; $("feedback").textContent = ""; $("feedback").className = "feedback"; checked = false; clearPad(); }
+$("b-clear").onclick = () => { clearPad(); $("feedback").textContent = ""; checked = false; };
+$("b-skip").onclick = newTarget;
+$("b-check").onclick = () => {
+  const fb = $("feedback");
+  if (checked) { newTarget(); return; }
+  if (!lastProbs) { fb.textContent = "Teken eerst een cijfer."; fb.className = "feedback no"; return; }
+  const top = lastProbs.indexOf(Math.max(...lastProbs));
+  totaal++; checked = true;
+  if (top === target) { goed++; fb.textContent = `Goed! Het model ziet een ${top} (${pct(lastProbs[top], 0)} zeker). Klik nogmaals voor het volgende cijfer.`; fb.className = "feedback ok"; }
+  else { fb.textContent = `Het model denkt ${top} (${pct(lastProbs[top], 0)}), maar je tekende een ${target}. Klik nogmaals voor het volgende cijfer.`; fb.className = "feedback no"; }
+  $("score").textContent = `Score ${goed} / ${totaal}`;
+};
+
+if (D) initData();
+clearPad();
+</script>
