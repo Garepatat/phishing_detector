@@ -10,13 +10,19 @@ def loss_non_convex(w1, w2):
     valley1 = np.exp(-((w1 - 1)**2 + (w2 - 1)**2))
     valley2 = np.exp(-((w1 + 1)**2 + (w2 + 1)**2))
 
-    # Formula of the figure scaled to [0.2, -0.2]
-    return 0.2 * (peak1 + peak2 - valley1 - valley2)
+    # Formula of the figure scaled to [-0.2, 0.2] and shifted up by 0.2 so the loss is never
+    # negative (like a real loss). Adding a constant does not change the gradients, so the paths
+    # of the optimizers are exactly the same.
+    return 0.2 * (peak1 + peak2 - valley1 - valley2) + 0.2
 
-# Saddle Point landscape
-def loss_saddle_point(w1, w2):
-    # Hyperbolic paraboloid (saddle point at origin (0,0))
-    return 0.1 * (w1**2 - w2**2)
+# Rosenbrock landscape ("banana" valley)
+def loss_rosenbrock(w1, w2):
+    # (1 - w1)^2       -> pulls w1 towards 1 (gentle slope along the valley)
+    # 5 (w2 - w1^2)^2  -> steep walls around the curved valley floor w2 = w1^2
+    # The minimum is at (1,1), at the end of a long, narrow and almost flat curved valley.
+    # Classic optimizer benchmark: finding the valley is easy, moving along it is slow.
+    # Scaled by 0.02 so it works with the same learning rates as the other landscapes.
+    return 0.02 * ((1 - w1)**2 + 5 * (w2 - w1**2)**2)
 
 # Convex Bowl landscape
 def loss_convex_bowl(w1, w2):
@@ -26,7 +32,7 @@ def loss_convex_bowl(w1, w2):
 # Dictionary mapping names to loss functions
 LANDSCAPES = {
     "Non-Convex Surface (Multiple Valleys)": loss_non_convex,
-    "Saddle Point": loss_saddle_point,
+    "Rosenbrock (Narrow Curved Valley)": loss_rosenbrock,
     "Convex Bowl (Single Minimum)": loss_convex_bowl
 }
 
@@ -46,9 +52,24 @@ def compute_gradients(loss_fn, w1, w2, epsilon=1e-5):
     return dw1, dw2
 
 
+# NUMERICAL STABILITY
+# If the learning rate is too high (or the landscape has no bottom in that direction)
+# the weights can grow without limit until they become inf/NaN. We stop the run as soon as
+# the point is clearly out of control, so the path is shorter than the number of iterations.
+DIVERGENCE_LIMIT = 10.0
+
+def has_diverged(w1, w2, loss):
+    # Not a real number anymore (overflow -> inf, inf - inf -> NaN)
+    if not np.all(np.isfinite([w1, w2, loss])):
+        return True
+    # Far away from the landscape we are looking at ([-2, 2] on both axes)
+    return abs(w1) > DIVERGENCE_LIMIT or abs(w2) > DIVERGENCE_LIMIT
+
+
 # OPTIMIZERS
 # Every optimizer returns the same thing: the recorded path (w1, w2, loss) of each step,
 # so the frontend can draw all of them in the same way.
+# A path shorter than iterations + 1 means the optimizer diverged and was stopped early.
 
 # Gradient Descent Optimization Loop (Vanilla SGD)
 def run_gradient_descent(loss_fn, w1_start, w2_start, learning_rate, iterations):
@@ -70,6 +91,10 @@ def run_gradient_descent(loss_fn, w1_start, w2_start, learning_rate, iterations)
         path_w1.append(curr_w1)
         path_w2.append(curr_w2)
         path_loss.append(loss_fn(curr_w1, curr_w2))
+
+        # Stop if the weights are out of control
+        if has_diverged(curr_w1, curr_w2, path_loss[-1]):
+            break
 
     return path_w1, path_w2, path_loss
 
@@ -102,6 +127,10 @@ def run_momentum(loss_fn, w1_start, w2_start, learning_rate, iterations, momentu
         path_w1.append(curr_w1)
         path_w2.append(curr_w2)
         path_loss.append(loss_fn(curr_w1, curr_w2))
+
+        # Stop if the weights are out of control
+        if has_diverged(curr_w1, curr_w2, path_loss[-1]):
+            break
 
     return path_w1, path_w2, path_loss
 
@@ -149,6 +178,10 @@ def run_adam(loss_fn, w1_start, w2_start, learning_rate, iterations,
         path_w1.append(curr_w1)
         path_w2.append(curr_w2)
         path_loss.append(loss_fn(curr_w1, curr_w2))
+
+        # Stop if the weights are out of control
+        if has_diverged(curr_w1, curr_w2, path_loss[-1]):
+            break
 
     return path_w1, path_w2, path_loss
 
