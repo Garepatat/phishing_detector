@@ -29,5 +29,20 @@
     "min_val_accuracy": 0.97
   },
 
-  "output": "website/data.js"
+  "output": "website/data.js",
+
+  "validatie": {
+    "kandidaten": [
+      {"naam": "A. Basis",              "neuronen": 64,  "dropout": 0.0},
+      {"naam": "B. Website-model",      "gewichten_uit": "website/data.js"},
+      {"naam": "C. 256 neuronen",       "neuronen": 256, "dropout": 0.0},
+      {"naam": "D. Dropout 0,2",        "neuronen": 64,  "dropout": 0.2},
+      {"naam": "E. Dropout 0,5",        "neuronen": 64,  "dropout": 0.5},
+      {"naam": "F. 256 + dropout 0,2",  "neuronen": 256, "dropout": 0.2}
+    ],
+    "ruis_std": 0.3,
+    "verschuiving_pixels": 2,
+    "zeker_grens": 0.9,
+    "output": "validatie_resultaten.json"
+  }
 }
