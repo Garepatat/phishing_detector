@@ -74,11 +74,7 @@ Dit document vergelijkt zes kandidaat-modellen voor het herkennen van handgeschr
 - Elk model is het slechtst in één bepaald cijfer: de 7, 9 of 2. Bij het huidige website-model gaat 1 op de 15 tweeën fout (93,5%), terwijl 99% van de enen goed gaat. F heeft het kleinste verschil: het slechtste cijfer zit nog op 97,1%.
 - Alle modellen scoren 1,3 tot 2,1 procentpunt slechter op de eerste helft van de testset dan op de tweede helft. Die helften zijn door andere groepen mensen geschreven. Het model werkt dus aantoonbaar niet voor iedereen even goed, ook al is niet bekend welke kenmerken die groepen hebben. F en C hebben het kleinste verschil (1,4 en 1,3 pp).
 
-**5. Zekere fouten zijn de gevaarlijkste fouten.** Een fout waarbij het model twijfelt, kun je opvangen door een mens te laten meekijken. Een fout waarbij het model meer dan 90% zeker is, valt niemand op. F maakt de minste zekere fouten (71), C de meeste op A na (103). Het grote model zonder dropout is dus vaker "overtuigd fout".
-
-**6. Kosten zijn geen beslissende factor.** F heeft 4× zoveel parameters als D (204k vs 51k, ongeveer 0,8 MB), maar traint nog steeds binnen een minuut en voorspelt 1.000 plaatjes in 7 ms. Voor een website of een gewone laptop maakt dat niets uit. Alleen op een heel klein apparaat (bijvoorbeeld een microcontroller) zou D dan een betere keuze zijn.
-
-**7. Uitlegbaarheid gaat iets achteruit.** Met 64 neuronen kun je de gewichten van elk neuron nog als 64 plaatjes bekijken. Bij 256 kan dat ook, maar dan wordt het minder overzichtelijk. Dat verschil is klein: het blijft een netwerk met één verborgen laag.
+**5. Uitlegbaarheid gaat iets achteruit.** Met 64 neuronen kun je de gewichten van elk neuron nog als 64 plaatjes bekijken. Bij 256 kan dat ook, maar dan wordt het minder overzichtelijk. Dat verschil is klein: het blijft een netwerk met één verborgen laag.
 
 ### Eindadvies
 
